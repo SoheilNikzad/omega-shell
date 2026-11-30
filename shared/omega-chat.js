@@ -1,0 +1,80 @@
+/* OmegaShell shared chat. Same-tab, same-origin session only. */
+(() => {
+  'use strict';
+  if (document.querySelector('omega-agent-chat')) return;
+  const KEY = 'omega.chat.session.v1';
+  const API = 'https://rpcnode.omegadn.ir/omega/chat';
+  const modulePage = /^\/(phi|pi|tau|psi)(\/|$)/.test(location.pathname);
+  const fresh = () => ({open:modulePage, history:[], draft:'', pending:null});
+  let state = fresh();
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    if (saved && typeof saved === 'object') {
+      state.open = typeof saved.open === 'boolean' ? saved.open : modulePage;
+      state.history = Array.isArray(saved.history) ? saved.history.filter(x => x && ['user','assistant'].includes(x.role) && typeof x.content === 'string').slice(-6).map(x=>({role:x.role,content:x.content.slice(0,4000)})) : [];
+      state.draft = typeof saved.draft === 'string' ? saved.draft.slice(0,1200) : '';
+      state.pending = typeof saved.pending === 'string' ? saved.pending.slice(0,1200) : null;
+    }
+  } catch (_) {}
+  let interrupted = Boolean(state.pending);
+  if (state.pending) {state.draft ||= state.pending; state.pending = null;}
+  let busy = false;
+  function save() {try {sessionStorage.setItem(KEY,JSON.stringify(state));} catch (_) {}}
+  const host = document.createElement('omega-agent-chat');
+  host.style.cssText='position:fixed;right:0;bottom:0;z-index:2147483000;direction:ltr;isolation:isolate;';
+  document.body.appendChild(host);
+  const shadow = host.attachShadow({mode:'open'});
+  shadow.innerHTML = '<style>'+
+    ':host{font:14px Outfit,Vazirmatn,Arial,sans-serif;color:#142038}*{box-sizing:border-box}[hidden]{display:none!important}button,input{font:inherit}button{cursor:pointer}'+
+    '.launch{position:fixed;bottom:20px;right:20px;width:52px;height:52px;border:0;border-radius:50%;background:#d71920;color:white;font-size:25px;box-shadow:0 5px 20px #0003}'+
+    '.panel{position:fixed;right:24px;bottom:24px;width:min(440px,calc(100vw - 32px));height:min(590px,calc(100dvh - 48px));background:#fff;border:1px solid #e1e4e9;border-radius:19px;box-shadow:0 18px 62px #1e2a4138;display:flex;flex-direction:column;overflow:hidden;color:#142038}'+
+    '.top{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #eceef2}.symbol{font-size:25px;color:#d71920}.top strong{font-size:16px}.top small{display:block;color:#727b88;font-size:11px}.close,.reset{border:0;background:#f2f3f6;border-radius:9px;color:#334;padding:6px 9px}.close{font-size:20px}.reset{margin-left:auto;font-size:12px}'+
+    '.log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:11px;overscroll-behavior:contain}.bubble{padding:11px 13px;border-radius:13px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;max-width:93%;font-family:Vazirmatn,Outfit,Arial,sans-serif;font-size:13px}.user{background:#eaf0f9;align-self:flex-end}.assistant{background:#f4f5f7;align-self:flex-start}.status{color:#475569;font-size:12px;margin:0;padding:0 15px;white-space:pre-wrap;overflow-wrap:anywhere}'+
+    '.foot{display:flex;gap:6px;padding:12px;border-top:1px solid #eceef2}.foot input{flex:1;min-width:0;height:42px;padding:0 12px;border:1px solid #d7dce4;border-radius:11px;font:13px Vazirmatn,Outfit,Arial,sans-serif}.foot button{height:42px;padding:0 14px;background:#d71920;color:white;border:0;border-radius:11px}.foot button:disabled,.reset:disabled{opacity:.55;cursor:wait}.caption{padding:0 15px 9px;font-size:10px;color:#667085;text-align:center}'+
+    '@media(max-width:720px){.panel{right:10px;bottom:10px;width:calc(100vw - 20px);height:min(610px,calc(100dvh - 20px))}.launch{right:12px;bottom:12px}}'+
+    '</style><button class="launch" type="button" aria-label="Open Omega Agent">Ω</button><section class="panel" role="dialog" aria-modal="false" aria-label="Chat with Omega" hidden><div class="top"><span class="symbol">Ω</span><div><strong>Omega Agent</strong><small>Hermes · Qwen3.5:4b</small></div><button class="reset" type="button">New chat</button><button class="close" type="button" aria-label="Close chat">×</button></div><div class="log" aria-live="polite"></div><p class="status" role="status" dir="auto"></p><form class="foot"><input aria-label="Write to Omega" maxlength="1200" placeholder="Ask Omega..." autocomplete="off" dir="auto"><button type="submit">Send</button></form><div class="caption">Public AI assistant. Do not share personal or financial information. History stays in this tab.</div></section>';
+  const panel=shadow.querySelector('.panel'), log=shadow.querySelector('.log'), field=shadow.querySelector('input'), send=shadow.querySelector('.foot button'), status=shadow.querySelector('.status'), launch=shadow.querySelector('.launch'), reset=shadow.querySelector('.reset');
+  function bubble(message,role) {
+    const el=document.createElement('div');el.className='bubble '+role;el.dir='auto';el.textContent=message;log.appendChild(el);log.scrollTop=log.scrollHeight;return el;
+  }
+  function render() {panel.hidden=!state.open;launch.hidden=state.open || !modulePage;log.scrollTop=log.scrollHeight;}
+  function open(focus=true) {state.open=true;render();save();if(focus)field.focus();}
+  function close() {state.open=false;render();save();}
+  function clear() {if(busy)return;state=fresh();state.open=true;log.replaceChildren();field.value='';status.textContent='';open();save();}
+  for (const turn of state.history) bubble(turn.content,turn.role);
+  field.value=state.draft;
+  if(interrupted)status.textContent='پیام قبلی هنگام جابه‌جایی قطع شد. برای جلوگیری از ارسال تکراری، خودکار دوباره ارسال نمی‌شود.';
+  render();save();
+  field.addEventListener('input',()=>{state.draft=field.value;save();});
+  launch.onclick=()=>open();shadow.querySelector('.close').onclick=close;reset.onclick=clear;
+  function updateBusy(value) {busy=value;send.disabled=reset.disabled=value;send.textContent=value?'…':'Send';}
+  async function submit(message) {
+    const clean=String(message||'').trim().slice(0,1200);
+    if(busy||!clean)return;
+    open(false);state.pending=clean;state.draft='';field.value='';save();updateBusy(true);status.textContent='امگا در حال پاسخ‌گویی است…';
+    const user=bubble(clean,'user');
+    const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),120000);
+    try {
+      const response=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:clean,history:state.history.slice(-4).map(x=>({role:x.role,content:x.content.slice(0,1000)}))}),cache:'no-store',signal:ctl.signal});
+      const data=await response.json().catch(()=>null);
+      if(response.status===429||response.status===503)throw Error('سرویس مشغول است (HTTP '+response.status+'). پیام محفوظ است؛ پس از آزاد شدن سرویس دوباره ارسال کن.');
+      if(!response.ok||typeof data?.reply!=='string'||!data.reply.trim())throw Error('پاسخ معتبر دریافت نشد (HTTP '+response.status+').');
+      bubble(data.reply,'assistant');
+      state.history.push({role:'user',content:clean},{role:'assistant',content:data.reply.slice(0,4000)});state.history=state.history.slice(-6);
+      status.textContent='';
+    } catch(e) {
+      user.remove();
+      if(!field.value)field.value=clean;
+      state.draft=field.value;
+      status.textContent=e.name==='AbortError'?'زمان انتظار پایان یافت؛ ممکن است پردازش سرور هنوز ادامه داشته باشد. پیام دوباره ارسال نشده است.':e instanceof TypeError?'ارتباط مرورگر با API ناموفق بود (شبکه یا CORS). پیام محفوظ است.':String(e.message||'ارتباط ناموفق بود.');
+    } finally {
+      clearTimeout(timer);state.pending=null;save();updateBusy(false);if(state.open)field.focus();
+    }
+  }
+  shadow.querySelector('form').addEventListener('submit',e=>{e.preventDefault();submit(field.value);});
+  window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue='';}});
+  window.OmegaChat=Object.freeze({open,close,clear,submit});
+  document.querySelector('.core')?.addEventListener('click',()=>open());
+  const mainPrompt=document.querySelector('.prompt');
+  if(mainPrompt) mainPrompt.addEventListener('submit',e=>{e.preventDefault();const el=mainPrompt.querySelector('input');if(el?.value.trim()&&!busy){const message=el.value;el.value='';submit(message);}});
+})();
