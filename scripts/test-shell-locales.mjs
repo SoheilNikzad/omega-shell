@@ -46,8 +46,14 @@ try{
       if(String(url).startsWith('https://rpcnode.omegadn.ir/main/evm/')){
         const req=JSON.parse(opts.body);
         const chain=Number(String(url).split('/').at(-1));
-        const values={eth_chainId:'0x'+chain.toString(16),eth_blockNumber:'0x1234',eth_getBalance:'0xf4240',eth_call:'0x1e8480'};
+        const values={eth_chainId:'0x'+chain.toString(16),eth_blockNumber:'0x1234',eth_getBalance:'0xf4240',eth_call:'0x'+'1e8480'.padStart(64,'0')};
         return new Response(JSON.stringify({jsonrpc:'2.0',id:req.id,result:values[req.method]??null}),{status:200,headers:{'Content-Type':'application/json'}});
+      }
+      if(String(url).startsWith('https://rpcnode.omegadn.ir/main/native/')){
+        const req=JSON.parse(opts.body),network=String(url).split('/').at(-1);
+        const asset=window.OmegaTokenRegistry.assets.find(x=>x.network===network);
+        const result=req.method==='getNetworkStatus'?{network,height:12345,height_type:'test height'}:{network,address:req.params[0],raw:'2000000',decimals:asset.decimals,asset:asset.variant,contract:asset.contract};
+        return new Response(JSON.stringify({jsonrpc:'2.0',id:req.id,result}),{status:200,headers:{'Content-Type':'application/json'}});
       }
       return originalFetch(url,opts);
     };
@@ -76,7 +82,16 @@ try{
   const raw=await evaluate("document.querySelector('#raw').textContent");
   await set('fa');assert.match(await text(),/ارتفاع آخرین بلوک/);assert.equal(await evaluate("document.querySelector('#raw').textContent"),raw);
   await set('ar');assert.match(await text(),/ارتفاع أحدث كتلة/);assert.equal(await evaluate("document.querySelector('#raw').textContent"),raw);
-  console.log('PASS root, Pi mocked RPC and dynamic locale');
+  assert.equal(await evaluate("document.querySelector('#network').options.length"),12);
+  await set('en');
+  for(const id of ['1','56','137','42161','10','43114','solana','ton','aptos']){
+    await evaluate("(()=>{const n=document.querySelector('#network');n.value="+JSON.stringify(id)+";n.dispatchEvent(new Event('change'));document.querySelector('#kind').value='token';document.querySelector('#query').value="+JSON.stringify(id==='solana'?'11111111111111111111111111111111':id==='ton'?'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs':id==='aptos'?'0x1':'0x0000000000000000000000000000000000000001')+";document.querySelector('#searchForm').requestSubmit()})()");
+    await until(()=>evaluate("!document.querySelector('#result').hidden && !document.querySelector('#loading').hidden===false"),'token '+id);
+    assert.match(await evaluate("document.querySelector('#fields').innerText"),/Tether balance/);
+    if(['solana','ton','aptos'].includes(id))assert.equal(await evaluate("document.querySelector('#method').options.length"),3);
+  }
+  await set('ar');
+  console.log('PASS root, Pi mocked RPC, new networks, token lookup and dynamic locale');
   await ready('/phi/');assert.equal(await lang(),'ar');
   await until(async()=> (await root()).includes('الرئيسية'),'Phi Arabic');
   console.log('Phi Arabic sample:',(await root()).slice(0,350));

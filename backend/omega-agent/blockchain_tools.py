@@ -1,14 +1,22 @@
 """Read-only public blockchain tools. No user-supplied URLs, methods or code."""
-import datetime, hashlib, json, re, urllib.request, unicodedata
+import datetime, hashlib, json, re, urllib.request, unicodedata, concurrent.futures
+from pathlib import Path
 
 CHAINS = {
+    'ethereum': (1, 'Ethereum', 'ETH', 18),
+    'arbitrum': (42161, 'Arbitrum One', 'ETH', 18),
+    'optimism': (10, 'Optimism', 'ETH', 18),
+    'avalanche': (43114, 'Avalanche C-Chain', 'AVAX', 18),
     'tron': (728126428, 'TRON', 'TRX', 6),
     'polygon': (137, 'Polygon', 'POL', 18),
     'bsc': (56, 'BNB Smart Chain', 'BNB', 18),
     'tokenomist-test': (7686601, 'Tokenomist Testnet', 'native units', 18),
     'tokenomist': (7686600, 'Tokenomist Mainnet', 'native units', 18),
 }
-USDT = '0xa614f803b6fd780986a42c78ec9c7f77e6ded13c'
+REGISTRY = {a['network']:a for a in json.loads(Path(__file__).with_name('token_registry.json').read_text())['assets']}
+USDT = REGISTRY['tron']['contract']
+NATIVE = {'solana':'Solana','ton':'TON','aptos':'Aptos'}
+EVM_USDT = ('ethereum','bsc','polygon','arbitrum','optimism','avalanche')
 BASE = 'http://127.0.0.1:4000/main/evm/'
 METHODS = frozenset(('eth_chainId','eth_blockNumber','eth_getBalance','eth_call','eth_getTransactionByHash','eth_getTransactionReceipt','eth_getBlockByNumber','eth_getBlockByHash'))
 ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
@@ -31,12 +39,38 @@ def chain_of(s):
         ('bsc',r'\b(?:bsc|bnb|bep\s*[- ]?20|binance smart chain)\b|بایننس|بینانس'),
         ('tokenomist-test',r'(?:tokenomist|توکنومیست|توکینومیست).{0,20}(?:testnet|آزمایشی|اختبار)'),
         ('tokenomist',r'tokenomist|توکنومیست|توکینومیست'),
-        ('ethereum',r'\b(?:ethereum|erc\s*[- ]?20|eth)\b|اتریوم|إیثریوم|اثیریوم|إيثريوم'),
+        ('ethereum',r'\bethereum\b|اتریوم|إیثریوم|اثیریوم|إيثريوم'),
+        ('arbitrum',r'\b(?:arbitrum|arb)\b|آربیتروم|اربیتروم|آربیتریوم|أربیتروم'),
+        ('optimism',r'\b(?:optimism|op mainnet)\b|اپتیمیسم|آپتیمیسم|اپتیمیزم|أوبتیمیسم'),
+        ('avalanche',r'\b(?:avalanche|avax|c-chain)\b|آوالانچ|اوالانچ|أفالانش'),
+        ('ton',r'\b(?:ton|jetton|toncoin)\b|تون|تون کوین'),
+        ('aptos',r'\b(?:aptos|apt)\b|آپتوس|اپتوس|أبتوس'),
         ('bitcoin',r'\b(?:bitcoin|btc)\b|بیت کوین|بیتکوین|بیتکویین'),
         ('solana',r'\b(?:solana|spl)\b|سولانا')]:
         if words(n,pattern): found.append(key)
+    if not found and words(n,r'\b(?:erc\s*[- ]?20|eth)\b'): found.append('ethereum')
     if 'tokenomist-test' in found and 'tokenomist' in found: found.remove('tokenomist')
     return found
+def extract_addresses(text,chains):
+    if len(chains)==1 and chains[0] in NATIVE:
+        patterns={'solana':r'(?<![A-Za-z0-9])[1-9A-HJ-NP-Za-km-z]{32,44}(?![A-Za-z0-9])',
+                  'ton':r'(?<![A-Za-z0-9_-])(?:(?:0|-1):[0-9a-fA-F]{64}|[A-Za-z0-9_-]{48})(?![A-Za-z0-9_-])',
+                  'aptos':r'(?<![A-Za-z0-9])0x[0-9a-fA-F]{1,64}(?![A-Za-z0-9])'}
+        return list(dict.fromkeys(re.findall(patterns[chains[0]],text)))
+    return list(dict.fromkeys(ADDRESS.findall(text)))
+def native_rpc(chain,method,params):
+    if chain not in NATIVE or method not in ('getNetworkStatus','getBalance','getTokenBalance'): raise ValueError('unsupported')
+    req=urllib.request.Request('http://127.0.0.1:8779/main/native/'+chain,json.dumps({'jsonrpc':'2.0','id':1,'method':method,'params':params}).encode(),{'Content-Type':'application/json'})
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,*args,**kwargs): return None
+    with urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect()).open(req,timeout=22) as f: j=json.loads(f.read(65536))
+    if j.get('jsonrpc')!='2.0' or j.get('id')!=1 or 'error' in j or j.get('result',{}).get('network')!=chain:raise ValueError('rpc')
+    return j['result']
+def token_balance(chain,addr):
+    r=REGISTRY[chain]
+    raw=rpc(chain,'eth_call',[{'to':r['contract'],'data':'0x70a08231'+addr[2:].zfill(64)},'latest'])
+    if not isinstance(raw,str) or not re.fullmatch(r'0x[0-9a-fA-F]{64}',raw):raise ValueError('rpc')
+    return quantity(raw),r['decimals'],r['variant']
 def decode_address(a,chain):
     if a.startswith('T'):
         if chain!='tron': raise ValueError('address')
@@ -82,17 +116,18 @@ def answer(text,history=()):
     network=words(n,r'\b(network status|rpc status|chain id|latest block|block height|network health)\b|وضعیت.*شبکه|وضعیت.*rpc|آخرین بلوک|ارتفاع بلوک|شماره آخرین بلوک|حالة الشبکة|احدث کتلة|أحدث کتلة|آخر کتلة')
     tx=words(n,r'\b(transaction|txid|tx hash|tx status|receipt|confirmations)\b|تراکنش|هش تراکنش|معاملة|المعاملة|تجزئة المعاملة|تاکید')
     block=words(n,r'\b(block|block hash)\b|بلوک|کتلة|الکتلة')
-    usdt=words(n,r'\busdt\b|\btether\b|تتر|تیثر')
-    addresses=list(dict.fromkeys(ADDRESS.findall(text)))
-    hashes=list(dict.fromkeys(HASH.findall(text)))
+    usdt=words(n,r'\busdt0?\b|\btether\b|تتر|تیثر')
     chains=chain_of(text)
+    addresses=extract_addresses(text,chains)
+    hashes=list(dict.fromkeys(HASH.findall(text)))
+    multi=balance and usdt and words(n,r'\ball\s+(?:supported\s+)?evm\b|(?:همه|تمام|کل)\s+شبکه.{0,12}evm|جمیع شبکات.{0,10}evm')
     # No state is trusted from prior assistant replies. Explicit references may
     # reuse a single address/network from the latest relevant user message.
     if not addresses and balance and words(n,r'\b(same|that|this wallet|its balance)\b|همین|همان|این کیف|اون کیف|هذا|نفس|تلک'):
         for item in reversed(history):
             if item.get('role')!='user': continue
             prior=item.get('content','')
-            pa=list(dict.fromkeys(ADDRESS.findall(prior)))
+            pa=extract_addresses(prior,chains or chain_of(prior))
             if pa:
                 addresses=pa
                 if not chains: chains=chain_of(prior)
@@ -107,17 +142,54 @@ def answer(text,history=()):
     if not chains and addresses and all(a.startswith('T') or a.startswith('41') for a in addresses): chains=['tron']
     if balance and len(addresses)!=1:
         return error('لطفاً یک آدرس معتبر کیف پول وارد کنید.','Please provide exactly one valid wallet address.','يرجى إدخال عنوان محفظة واحد صالح.')
+    if multi:
+        if len(addresses)!=1 or not re.fullmatch(r'0x[0-9a-fA-F]{40}',addresses[0]):
+            return error('برای استعلام چندشبکه‌ای یک آدرس EVM وارد کنید.','Provide one EVM address for a multi-network lookup.','أدخل عنوان EVM واحدا للاستعلام متعدد الشبكات.')
+        if words(n,r'\b(yesterday|historical|at block|last week|ago)\b|دیروز|هفته قبل|در تاریخ|در بلوک|گذشته|أمس|امس|سابقا|تاریخی'):
+            return error('موجودی تاریخی پشتیبانی نمی‌شود.','Historical balances are not supported.','الأرصدة التاريخية غير مدعومة.')
+        addr=addresses[0].lower()
+        def fetch_one(c):
+            try:
+                if quantity(rpc(c,'eth_chainId',[]))!=CHAINS[c][0]:raise ValueError('chain')
+                v,d,label=token_balance(c,addr)
+                return {'network':c,'variant':label,'raw':str(v),'decimals':d,'amount':amount(v,d)}
+            except (ValueError,TypeError,KeyError,OSError,AttributeError):return {'network':c,'error':'unavailable'}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool: rows=list(pool.map(fetch_one,EVM_USDT))
+        lines=[t('موجودی اسمی تتر و نسخه‌های آن در شبکه‌های EVM پشتیبانی‌شده:','Nominal Tether and variant balances on supported EVM networks:','أرصدة تيثر الاسمية ونسخها على شبكات EVM المدعومة:')]
+        for r in rows:
+            lines.append(CHAINS[r['network']][1]+': '+(r['amount']+' '+r['variant'] if 'amount' in r else t('در دسترس نیست','Unavailable','غير متاح')))
+        complete=all('raw' in r for r in rows)
+        total=amount(sum(int(r['raw'])*10**(18-r['decimals']) for r in rows),18) if complete else None
+        lines.append(t('مجموع اسمی (نه ارزش بازار): ','Nominal total (not market value): ','المجموع الاسمي (ليس القيمة السوقية): ')+total if complete else t('به دلیل خطای یک یا چند شبکه مجموع کامل ارائه نمی‌شود.','Complete total withheld because a network failed.','لا يتوفر المجموع الكامل بسبب فشل شبكة.'))
+        lines.append(t('منبع: eRPC امگا. ترون و شبکه‌های غیر EVM در این جمع نیستند.','Source: Omega eRPC. TRON and non-EVM networks are excluded.','المصدر: eRPC أوميغا. لا يشمل ترون والشبكات غير EVM.'))
+        return response('\n'.join(lines),'get_multi_token_balance',address=addr,balances=rows,complete=complete,nominal_total=total)
     if len(chains)!=1:
-        return error('لطفاً یک شبکه مشخص کنید: TRON، Polygon، BNB Smart Chain یا Tokenomist.','Specify exactly one network: TRON, Polygon, BNB Smart Chain or Tokenomist.','حدد شبكة واحدة: TRON أو Polygon أو BNB Smart Chain أو Tokenomist.')
+        return error('لطفاً یک شبکه مشخص کنید: TRON، Ethereum، BSC، Polygon، Arbitrum، Optimism، Avalanche، Solana، TON، Aptos یا Tokenomist.','Specify exactly one supported network.','حدد شبكة مدعومة واحدة.')
     chain=chains[0]
-    if chain not in CHAINS:
+    if chain not in CHAINS and chain not in NATIVE:
         return error('این شبکه فعلاً در RPC داخلی پشتیبانی نمی‌شود.','This network is not currently supported by the internal RPC.','هذه الشبكة غير مدعومة حاليًا في RPC الداخلي.')
     if balance and words(n,r'\b(yesterday|historical|at block|last week|ago)\b|دیروز|هفته قبل|در تاریخ|در بلوک|گذشته|أمس|امس|سابقا|تاریخی'):
         return error('ابزار موجودی فعلاً فقط آخرین وضعیت قابل دریافت را بررسی می‌کند؛ موجودی تاریخی پشتیبانی نمی‌شود.','Only the latest available balance is supported, not historical balances.','تدعم الأداة أحدث رصيد متاح فقط، وليس الأرصدة التاريخية.')
-    if balance and usdt and chain!='tron':
-        return error('ابزار موجودی USDT فعلاً فقط برای TRC20 فعال است.','The USDT balance tool currently supports TRC20 only.','أداة رصيد USDT تدعم TRC20 فقط حاليًا.')
-    if balance and words(n,r'\b(usdc|dai|wbtc|shib|link|doge|ton|xrp|token|erc20 token)\b|توکن|رمز مميز') and not usdt:
-        return error('موجودی توکن فعلاً فقط برای USDT ترون فعال است.','Token balances currently support TRON USDT only.','أرصدة الرموز تدعم حاليًا USDT على ترون فقط.')
+    if balance and usdt and chain not in REGISTRY:
+        return error('تتر معتبر برای این شبکه تعریف نشده است.','No registered Tether asset on this network.','لا يوجد أصل تيثر مسجل لهذه الشبكة.')
+    if balance and words(n,r'\b(usdc|dai|wbtc|shib|link|doge|xrp|token|erc20 token)\b|توکن|رمز مميز') and not usdt:
+        return error('موجودی توکن فقط برای تتر ثبت‌شده پشتیبانی می‌شود.','Token balances support registered Tether assets only.','أرصدة الرموز تدعم أصول تيثر المسجلة فقط.')
+    if chain in NATIVE:
+        try:
+            if balance:
+                r=native_rpc(chain,'getTokenBalance' if usdt else 'getBalance',[addresses[0]])
+                if r.get('address')!=addresses[0] or not re.fullmatch(r'[0-9]{1,78}',r['raw']):raise ValueError('rpc')
+                if usdt and (r.get('contract')!=REGISTRY[chain]['contract'] or r.get('decimals')!=REGISTRY[chain]['decimals'] or r.get('asset')!=REGISTRY[chain]['variant']):raise ValueError('asset')
+                v=amount(int(r['raw']),r['decimals'])
+                scope=t('محدوده: حساب‌های توکن نهایی‌شده','Scope: finalized token accounts','النطاق: حسابات الرموز النهائية') if chain=='solana' and usdt else t('محدوده: داده ایندکس‌شده؛ احتمال تأخیر وجود دارد.','Scope: indexed data may lag.','النطاق: بيانات مفهرسة قد تتأخر.') if chain=='ton' else t('محدوده: فقط Primary Fungible Store','Scope: primary fungible store only','النطاق: المخزن الأساسي للأصل فقط') if chain=='aptos' and usdt else ''
+                reply=t(f'موجودی در شبکه {NATIVE[chain]}:\n{v} {r["asset"]}\nآدرس: {addresses[0]}',f'Balance on {NATIVE[chain]}:\n{v} {r["asset"]}\nAddress: {addresses[0]}',f'الرصيد على {NATIVE[chain]}:\n{v} {r["asset"]}\nالعنوان: {addresses[0]}')
+                return response(reply+'\n'+scope+'\n'+t('منبع: درگاه Native RPC امگا','Source: Omega native RPC gateway','المصدر: بوابة RPC الأصلية لأوميغا'), 'get_token_balance' if usdt else 'get_balance',**{**r,'amount':v})
+            if network and not tx:
+                r=native_rpc(chain,'getNetworkStatus',[])
+                return response(t(f'شبکه {NATIVE[chain]} پاسخ می‌دهد. ارتفاع/اسلات: {r["height"]:,}',f'{NATIVE[chain]} is responding. Height/slot: {r["height"]:,}',f'شبكة {NATIVE[chain]} تستجيب. الارتفاع: {r["height"]:,}'),'get_network_status',**r)
+            return error('در این شبکه فعلاً موجودی و وضعیت شبکه پشتیبانی می‌شود، نه جستجوی تراکنش و بلوک.','This network currently supports balances and network status, not individual transaction or block lookup.','تدعم هذه الشبكة الأرصدة وحالة الشبكة حاليا، لا البحث الفردي عن المعاملات والكتل.')
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError):
+            return error('پاسخ معتبر از RPC دریافت نشد؛ این خطا به معنی موجودی صفر نیست.','A valid RPC response could not be obtained. This does not mean the balance is zero.','تعذر الحصول على استجابة صالحة؛ لا يعني ذلك أن الرصيد صفر.')
     if tx and not balance and not network and not block and len(hashes)!=1:
         return error('لطفاً یک هش تراکنش ۳۲ بایتی وارد کنید.','Please provide one 32-byte transaction hash.','يرجى إدخال تجزئة معاملة واحدة بطول 32 بايت.')
     source=t('منبع: eRPC سرور امگا؛ درخواست با آخرین وضعیت قابل دریافت انجام شد.','Source: Omega server eRPC; latest data available via RPC.','المصدر: eRPC على خادم أوميغا؛ أحدث بيانات متاحة عبر RPC.')
@@ -130,10 +202,7 @@ def answer(text,history=()):
         if quantity(rpc(chain,'eth_chainId',[]))!=cid: raise ValueError('chain')
         if balance:
             if usdt:
-                raw=rpc(chain,'eth_call',[{'to':USDT,'data':'0x70a08231'+addr[2:].zfill(64)},'latest'])
-                # ABI uint256 response must contain exactly 32 bytes.
-                if not isinstance(raw,str) or not re.fullmatch(r'0x[0-9a-fA-F]{64}',raw): raise ValueError('rpc')
-                v=quantity(raw); dec=6; symbol='USDT'; tool='get_token_balance'
+                v,dec,symbol=token_balance(chain,addr);tool='get_token_balance'
             else:
                 v=quantity(rpc(chain,'eth_getBalance',[addr,'latest']))
                 symbol,dec=CHAINS[chain][2:]
@@ -144,7 +213,7 @@ def answer(text,history=()):
             value=amount(v,dec)
             reply=t(f'موجودی کیف پول در شبکه {name}:\n{value} {symbol}\nآدرس: {addresses[0]}\n{source}',f'Wallet balance on {name}:\n{value} {symbol}\nAddress: {addresses[0]}\n{source}',f'رصيد المحفظة على {name}:\n{value} {symbol}\nالعنوان: {addresses[0]}\n{source}')
             reply += '\n'+t('زمان درخواست (UTC): ','Requested at (UTC): ','وقت الطلب (UTC): ')+stamp
-            return response(reply,tool,chain_id=cid,address=addresses[0],asset=symbol,raw=str(v),decimals=dec,amount=value,source='omega-erpc',retrieved_at=stamp,block_tag='latest')
+            return response(reply,tool,chain_id=cid,address=addresses[0],asset=symbol,contract=REGISTRY[chain]['contract'] if usdt else None,raw=str(v),decimals=dec,amount=value,source='omega-erpc',retrieved_at=stamp,block_tag='latest')
         if network and not (tx and hashes) and not (block and (hashes or re.search(r'(?:block(?:\s+(?:number|height))?|بلوک(?: شماره)?|کتلة(?: رقم)?)\s*[:#]?\s*[0-9۰-۹٠-٩]+',n))):
             h=quantity(rpc(chain,'eth_blockNumber',[]))
             return response(t(f'شبکه {name} پاسخ می‌دهد.\nآخرین ارتفاع بلوک: {h:,}\n{source}',f'{name} is responding.\nLatest block height: {h:,}\n{source}',f'شبكة {name} تستجيب.\nارتفاع أحدث كتلة: {h:,}\n{source}'),'get_network_status',chain_id=cid,block_number=h,retrieved_at=stamp)

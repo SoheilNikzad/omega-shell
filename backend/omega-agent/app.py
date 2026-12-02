@@ -52,7 +52,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == '/healthz':
-            return self.respond(200, {'service':'omega-chat', 'agent':'omega', 'model':'qwen3.5:4b', 'status':'ready','rpc_tools':'read_only_v1'})
+            return self.respond(200, {'service':'omega-chat', 'agent':'omega', 'model':'qwen3.5:4b', 'status':'ready','rpc_tools':'read_only_v2'})
         self.respond(404, {'error':'not_found'})
 
     def do_OPTIONS(self):

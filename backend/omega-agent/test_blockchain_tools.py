@@ -30,6 +30,34 @@ class Tools(unittest.TestCase):
             self.assertIn(word,r['reply'])
             self.assertEqual(r['data']['amount'],'1,234,567,890,123.456789')
             self.assertEqual(self.calls[-1][2][0]['data'],'0x70a08231'+b.USDT[2:].zfill(64))
+    def test_evm_token_registry(self):
+        for c in b.EVM_USDT:
+            r=b.answer(f'USDT balance {E} on {c}')
+            self.assertEqual(r['tool'],'get_token_balance',c)
+            self.assertEqual(r['data']['decimals'],b.REGISTRY[c]['decimals'])
+            self.assertEqual(self.calls[-1][2][0]['to'],b.REGISTRY[c]['contract'])
+    def test_multi(self):
+        r=b.answer(f'USDT balance {E} on all EVM networks')
+        self.assertEqual(r['tool'],'get_multi_token_balance')
+        self.assertEqual(len(r['data']['balances']),6)
+        self.assertTrue(r['data']['complete'])
+    def test_non_evm(self):
+        for c,a in [('solana','11111111111111111111111111111111'),('ton',b.REGISTRY['ton']['contract']),('aptos','0x1')]:
+            asset=b.REGISTRY[c]
+            with patch.object(b,'native_rpc',return_value={'network':c,'address':a,'asset':asset['variant'],'contract':asset['contract'],'raw':'1234567','decimals':6}) as m:
+                r=b.answer(f'USDT balance {a} on {c}')
+                self.assertEqual(r['tool'],'get_token_balance',c)
+                self.assertEqual(r['data']['amount'],'1.234567')
+                m.assert_called_once_with(c,'getTokenBalance',[a])
+    def test_multi_partial(self):
+        orig=self.rpc
+        def fail(c,m,p):
+            if c=='bsc':raise OSError('unavailable')
+            return orig(c,m,p)
+        with patch.object(b,'rpc',side_effect=fail):
+            r=b.answer(f'USDT balance {E} on all EVM networks')
+            self.assertFalse(r['data']['complete'])
+            self.assertIsNone(r['data']['nominal_total'])
     def test_native(self):
         r=b.answer(f'موجودی ترون {A}')
         self.assertEqual(r['data']['amount'],'2')
@@ -44,7 +72,7 @@ class Tools(unittest.TestCase):
         self.assertEqual(b.answer('transaction '+H+' on BSC')['tool'],'get_transaction')
         self.assertEqual(b.answer('transaction status '+H+' on BSC')['data']['receipt_status'],'0x1')
     def test_guards(self):
-        for q in [f'USDT balance {A[:-1]}a',f'balance {E}',f'USDT balance {A} on Polygon',f'balance of USDC {A}',f'withdraw TRX from {A}',f'wallet history {A}',f'ETH balance {E}',f'wallet balance {A} on TRON and BSC','موجودی این کیف پول چقدر است؟']:
+        for q in [f'USDT balance {A[:-1]}a',f'balance {E}',f'USDT balance {A} on Polygon',f'balance of USDC {A}',f'withdraw TRX from {A}',f'wallet history {A}',f'BTC balance {E}',f'wallet balance {A} on TRON and BSC','موجودی این کیف پول چقدر است؟']:
             self.calls.clear()
             self.assertIsNone(b.answer(q)['tool'],q)
             self.assertEqual(self.calls,[],q)
