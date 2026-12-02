@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="fa" dir="rtl" class="h-full">
+<html lang="fa" dir="rtl" class="h-full" data-omega-i18n>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>OmegaPhi | امگافی (ΩΦ)</title>
+    <title data-i18n="title">امگا فی | حسابداری</title>
     
     <!-- PWA & Mobile Meta Tags -->
     <link rel="icon" type="image/svg+xml" href="/phi/icon.svg" />
@@ -19,11 +19,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500;600;700&family=Vazirmatn:wght@200;300;400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <script type="module" crossorigin src="/phi/assets/index-CFEHgBO5.js"></script>
+    <script src="/shared/omega-locale.js?v=2"></script>
+    <script type="module" crossorigin src="/phi/assets/index-CFEHgBO5.js?v=2"></script>
     <link rel="stylesheet" crossorigin href="/phi/assets/index-BE2pZtFo.css">
   </head>
   <body class="bg-[#f7f7f8] text-[#161616] antialiased select-none min-h-full overflow-x-hidden">
+    <div style="background:#fff;padding:6px 16px;display:flex;justify-content:center;border-bottom:1px solid #e7e7e7"><select data-locale-picker data-i18n-attr="aria-label:p196" aria-label="زبان" style="border:1px solid #d5dbe2;border-radius:8px;padding:5px 12px;font:12px Vazirmatn,Arial,sans-serif;background:#fff;color:#161616"><option value="fa" lang="fa">فارسی</option><option value="en" lang="en">English</option><option value="ar" lang="ar">العربية</option></select></div>
     <div id="root" class="min-h-full flex flex-col"></div>
-  <script defer src="/shared/omega-chat.js?v=1"></script>
+  <script src="/phi/locale.js?v=1"></script>
+  <script defer src="/shared/omega-chat.js?v=2"></script>
 </body>
 </html>
