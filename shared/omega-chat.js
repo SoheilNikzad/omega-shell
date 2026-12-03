@@ -36,8 +36,9 @@
     '.panel{position:fixed;right:24px;bottom:24px;width:min(440px,calc(100vw - 32px));height:min(590px,calc(100dvh - 48px));background:#fff;border:1px solid #e1e4e9;border-radius:19px;box-shadow:0 18px 62px #1e2a4138;display:flex;flex-direction:column;overflow:hidden;color:#142038}'+
     '.top{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #eceef2}.symbol{font-size:25px;color:#d71920}.top strong{font-size:16px}.top small{display:block;color:#727b88;font-size:11px}.close,.reset{border:0;background:#f2f3f6;border-radius:9px;color:#334;padding:6px 9px}.close{font-size:20px}.reset{margin-inline-start:auto;font-size:12px}'+
     '.log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:11px;overscroll-behavior:contain}.bubble{padding:11px 13px;border-radius:13px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;max-width:93%;font-family:Vazirmatn,Outfit,Arial,sans-serif;font-size:13px}.user{background:#eaf0f9;align-self:flex-end}.assistant{background:#f4f5f7;align-self:flex-start}.status{color:#475569;font-size:12px;margin:0;padding:0 15px;white-space:pre-wrap;overflow-wrap:anywhere}'+
-    '.foot{display:flex;gap:6px;padding:12px;border-top:1px solid #eceef2}.foot input{flex:1;min-width:0;height:42px;padding:0 12px;border:1px solid #d7dce4;border-radius:11px;font:13px Vazirmatn,Outfit,Arial,sans-serif}.foot button{height:42px;padding:0 14px;background:#d71920;color:white;border:0;border-radius:11px}.foot button:disabled,.reset:disabled{opacity:.55;cursor:wait}.caption{padding:0 15px 9px;font-size:10px;color:#667085;text-align:center}'+
-    '@media(max-width:720px){.panel{right:10px;bottom:10px;width:calc(100vw - 20px);height:min(610px,calc(100dvh - 20px))}.launch{right:12px;bottom:12px}}'+
+    '.foot{display:flex;gap:6px;padding:12px;border-top:1px solid #eceef2}.foot input{flex:1;min-width:0;height:42px;padding:0 12px;border:1px solid #d7dce4;border-radius:11px;font:16px Vazirmatn,Outfit,Arial,sans-serif}.foot button{height:42px;padding:0 14px;background:#d71920;color:white;border:0;border-radius:11px}.foot button:disabled,.reset:disabled{opacity:.55;cursor:wait}.caption{padding:0 15px 9px;font-size:10px;color:#667085;text-align:center}'+
+    '@media(max-width:720px){.panel{right:10px;bottom:10px;width:calc(100vw - 20px);height:min(610px,calc(100dvh - 20px))}.foot input{font-size:16px}.launch{right:12px;bottom:12px}}'+
+    '@media(prefers-reduced-motion:no-preference){.panel:not([hidden]){animation:omega-chat-enter 260ms cubic-bezier(.22,.61,.36,1) both}@keyframes omega-chat-enter{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}}'+
     '</style><button class="launch" type="button" aria-label="Open Omega Agent">Ω</button><section class="panel" role="dialog" aria-modal="false" aria-label="Chat with Omega" hidden><div class="top"><span class="symbol">Ω</span><div><strong>Omega Agent</strong><small>Hermes · Qwen3.5:4b</small></div><button class="reset" type="button">New chat</button><button class="close" type="button" aria-label="Close chat">×</button></div><div class="log" aria-live="polite"></div><p class="status" role="status" dir="auto"></p><form class="foot"><input aria-label="Write to Omega" maxlength="1200" placeholder="Ask Omega..." autocomplete="off" dir="auto"><button type="submit">Send</button></form><div class="caption">Public AI assistant. Do not share personal or financial information. History stays in this tab.</div></section>';
   const panel=shadow.querySelector('.panel'), log=shadow.querySelector('.log'), field=shadow.querySelector('input'), send=shadow.querySelector('.foot button'), status=shadow.querySelector('.status'), launch=shadow.querySelector('.launch'), reset=shadow.querySelector('.reset');
   function setStatus(key='',vars={}){statusKey=key;statusVars=vars;status.textContent=key?tr(key,vars):'';}
@@ -56,7 +57,7 @@
     const el=document.createElement('div');el.className='bubble '+role;el.dir='auto';el.textContent=message;log.appendChild(el);log.scrollTop=log.scrollHeight;return el;
   }
   function render() {panel.hidden=!state.open;launch.hidden=state.open || !modulePage;log.scrollTop=log.scrollHeight;}
-  function open(focus=true) {state.open=true;render();save();if(focus)field.focus();}
+  function open(focus=true) {state.open=true;render();save();if(focus)field.focus({preventScroll:true});}
   function close() {state.open=false;render();save();}
   function clear() {if(busy)return;state=fresh();state.open=true;log.replaceChildren();field.value='';setStatus();open();save();}
   for (const turn of state.history) bubble(turn.content,turn.role);
@@ -64,7 +65,7 @@
   if(interrupted)setStatus('interrupted');
   render();save();
   field.addEventListener('input',()=>{state.draft=field.value;save();});
-  launch.onclick=()=>open();shadow.querySelector('.close').onclick=close;reset.onclick=clear;
+  launch.onclick=()=>open(false);shadow.querySelector('.close').onclick=close;reset.onclick=clear;
   function updateBusy(value) {busy=value;send.disabled=reset.disabled=value;send.textContent=value?'…':tr('send');}
   async function submit(message) {
     const clean=String(message||'').trim().slice(0,1200);
@@ -86,13 +87,13 @@
       state.draft=field.value;
       setStatus(e.name==='AbortError'?'timeout':e instanceof TypeError?'network':e.localeKey||'failure',{code:e.code});
     } finally {
-      clearTimeout(timer);state.pending=null;save();updateBusy(false);if(state.open)field.focus();
+      clearTimeout(timer);state.pending=null;save();updateBusy(false);if(state.open && !matchMedia('(pointer:coarse)').matches)field.focus({preventScroll:true});
     }
   }
   shadow.querySelector('form').addEventListener('submit',e=>{e.preventDefault();submit(field.value);});
   window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue='';}});
   window.OmegaChat=Object.freeze({open,close,clear,submit});
-  document.querySelector('.core')?.addEventListener('click',()=>open());
+  document.querySelector('.core')?.addEventListener('click',()=>open(false));
   const mainPrompt=document.querySelector('.prompt');
   if(mainPrompt) mainPrompt.addEventListener('submit',e=>{e.preventDefault();const el=mainPrompt.querySelector('input');if(el?.value.trim()&&!busy){const message=el.value;el.value='';submit(message);}});
 })();
