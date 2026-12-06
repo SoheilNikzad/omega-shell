@@ -43,7 +43,7 @@ def chain_of(s):
         ('arbitrum',r'\b(?:arbitrum|arb)\b|آربیتروم|اربیتروم|آربیتریوم|أربیتروم'),
         ('optimism',r'\b(?:optimism|op mainnet)\b|اپتیمیسم|آپتیمیسم|اپتیمیزم|أوبتیمیسم'),
         ('avalanche',r'\b(?:avalanche|avax|c-chain)\b|آوالانچ|اوالانچ|أفالانش'),
-        ('ton',r'\b(?:ton|jetton|toncoin)\b|تون|تون کوین'),
+        ('ton',r'\b(?:ton|jetton|toncoin)\b|(?<![\w])تون(?: کوین)?(?![\w])'),
         ('aptos',r'\b(?:aptos|apt)\b|آپتوس|اپتوس|أبتوس'),
         ('bitcoin',r'\b(?:bitcoin|btc)\b|بیت کوین|بیتکوین|بیتکویین'),
         ('solana',r'\b(?:solana|spl)\b|سولانا')]:
@@ -103,14 +103,54 @@ def amount(v,dec):
     a,b=divmod(v,10**dec)
     return format(a,',')+('.'+str(b).zfill(dec).rstrip('0') if b else '')
 def message(lang,fa,en,ar): return {'fa':fa,'en':en,'ar':ar}[lang]
+def contextual_query(text, history):
+    """Reuse only recent user-supplied wallet context; never assistant claims."""
+    n=normalize(text)
+    chains=chain_of(text)
+    addresses=extract_addresses(text,chains)
+    bal=r'\bbalance\b|\bholdings\b|موجودی|مانده|رصید|تعداد.{0,12}تتر|چند.{0,16}تتر|تتر.{0,16}(?:داره|دارد|چند|چقدر)'
+    tether=r'\b(?:usdt0?|tether)\b|تتر|تیثر'
+    follow=r'اینم|این هم|این یکی|اونم|آن هم|همین|همان|همون|\b(?:same|this one|that one|too|also|as well)\b|هذا|نفس|أيضا|از سرویس.{0,15}rpc.{0,20}استفاده|use.{0,20}rpc'
+    other=r'\b(?:history|transaction|block|withdraw|transfer|send|sign|approve|buy|sell|usdc|dai|btc)\b|تاریخچه|تراکنش|بلوک|ردیابی|انتقال|ارسال کن|برداشت|امضا'
+    native=r'\b(?:trx|eth|bnb|pol|avax|sol|apt|toncoin)\b|ارز اصلی|کوین اصلی'
+    if words(n,other): return text
+    users=[x.get('content','') for x in history if x.get('role')=='user']
+    if not users:return text
+    recent=users[-1]
+    prior=next((x for x in reversed(users) if words(normalize(x),bal)),None)
+    current_balance=words(n,bal)
+    address_only=bool(addresses) and not re.sub(r'[\s،,.!?؟:;]+','',ADDRESS.sub('',text))
+    is_follow=bool(prior and (address_only or words(n,follow) or (current_balance and not addresses)))
+    # A user can clarify the network/asset in the next message after an address.
+    if current_balance and not addresses:
+        a=extract_addresses(recent,chains or chain_of(recent))
+        if len(a)==1: addresses=a; text+=' '+a[0]
+    if is_follow and not addresses and words(n,follow):
+        a=extract_addresses(recent,chains or chain_of(recent)) or extract_addresses(prior,chains or chain_of(prior))
+        if len(a)==1:addresses=a;text+=' '+a[0]
+    if is_follow and addresses:
+        if not current_balance:
+            text+=' balance' if language(prior)=='en' else ' موجودی'
+        if not words(n,tether) and not words(n,native) and words(normalize(prior),tether):
+            text+=' USDT'
+        if not chains:
+            if all(a.startswith('T') or a.startswith('41') for a in addresses):
+                text+=' TRON'
+            else:
+                pc=chain_of(prior)
+                if len(pc)==1 and pc[0]!='tron':text+=' '+pc[0]
+    return text
+
 def answer(text,history=()):
     """Return None for ordinary chat, or a grounded localized tool response."""
-    n=normalize(text); l=language(text)
+    original_language=language(text)
+    text=contextual_query(text,history)
+    n=normalize(text); l=language(text) if original_language=='en' else original_language
     def t(f,e,a): return message(l,f,e,a)
     def response(reply,tool=None,**meta):
         return {'reply':reply,'agent':'omega','model':'qwen3.5:4b','tool':tool,'data':meta or None}
     def error(f,e,a): return response(t(f,e,a))
-    balance=words(n,r'\b(balance|holdings|how much|funds)\b|موجودی|مانده|چقدر.*(?:تتر|ترون|ارز)|رصید|کم یملک|کم لدیه')
+    balance=words(n,r'\b(balance|holdings|how much|funds)\b|موجودی|مانده|تعداد.{0,12}تتر|چند.{0,16}تتر|تتر.{0,16}(?:داره|دارد|چند|چقدر)|چقدر.*(?:تتر|ترون|ارز)|رصید|کم یملک|کم لدیه')
     history_request=words(n,r'\b(history|all transactions|transaction history|trace funds|wallet activity)\b|تاریخچه|تمام تراکنش|همه تراکنش|ردیابی|سابقه|سجل|تتبع|جمیع المعاملات')
     write_request=words(n,r'\b(send|transfer|withdraw|sign|approve|broadcast|private key|seed phrase|buy|sell)\b|ارسال کن|انتقال بده|برداشت کن|امضا کن|کلید خصوصی|عبارت بازیابی|أرسل|ارسل|حول|اسحب|وقع|مفتاح خاص')
     network=words(n,r'\b(network status|rpc status|chain id|latest block|block height|network health)\b|وضعیت.*شبکه|وضعیت.*rpc|آخرین بلوک|ارتفاع بلوک|شماره آخرین بلوک|حالة الشبکة|احدث کتلة|أحدث کتلة|آخر کتلة')
@@ -132,7 +172,10 @@ def answer(text,history=()):
                 addresses=pa
                 if not chains: chains=chain_of(prior)
                 break
-    if not (balance or network or tx or block or history_request or (write_request and (addresses or chains))): return None
+    if not (balance or network or tx or block or history_request or (write_request and (addresses or chains))):
+        if addresses:
+            return error('آدرس دریافت شد. موجودی تتر یا ارز اصلی شبکه را می‌خواهید؟','Address received. Do you want the USDT or native balance?','تم استلام العنوان. هل تريد رصيد USDT أم العملة الأصلية؟')
+        return None
     # Do not intercept generic educational questions with no concrete target.
     if not (addresses or hashes or chains or re.search(r'\d',n)) and words(n,r'what is|how does|what are|چیست|چیه|چگونه|ما هو|کیف یعمل') and not balance: return None
     if write_request and not (balance or history_request):

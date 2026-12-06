@@ -81,6 +81,21 @@ class Tools(unittest.TestCase):
         self.assertEqual(r['tool'],'get_token_balance')
     def test_no_assistant_address(self):
         self.assertIsNone(b.answer('موجودی همین کیف پول',[{'role':'assistant','content':A}])['tool'])
+    def test_followup_wallet(self):
+        a2='TNUC9Qb1rRpS5CbWLmNMxXBjyFoydXjWFR'
+        h=[{'role':'user','content':'موجودی تتر '+A},{'role':'assistant','content':'نتیجه'}]
+        for q in ['اینم بده '+a2,a2,'this one '+a2]:
+            r=b.answer(q,h)
+            self.assertEqual(r['tool'],'get_token_balance',q)
+            self.assertEqual(r['data']['address'],a2)
+        r=b.answer('ترون هست و موجودی تتر میخوام',[{'role':'user','content':a2}])
+        self.assertEqual(r['tool'],'get_token_balance')
+        self.assertEqual(r['data']['address'],a2)
+        self.assertIsNone(b.answer(a2)['tool'])
+    def test_natural_balance_phrase(self):
+        self.assertEqual(b.answer('تعداد تترهای این آدرس '+A)['tool'],'get_token_balance')
+    def test_ton_word_boundary(self):
+        self.assertEqual(b.chain_of('میتونم موجودی تتر رو بگیرم؟'),[])
     def test_plain_chat(self): self.assertIsNone(b.answer('سلام'))
     def test_failure_not_zero(self):
         with patch.object(b,'rpc',side_effect=OSError('secret')):
