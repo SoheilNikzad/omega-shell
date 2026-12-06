@@ -21,7 +21,7 @@ OmegaLocale.register('page',{
     "k18": "ASK",
     "k19": "Ask Omega...",
     "k20": "Send",
-    "k21": "FOUR SERVICES. ONE ENTRY.",
+    "k21": "OMEGA OPERATIONS",
     "k22": "Navigation menu",
     "k23": "Close menu",
     "k24": "SERVICES",
@@ -57,7 +57,7 @@ OmegaLocale.register('page',{
     "k18": "پرسش",
     "k19": "از امگا بپرسید…",
     "k20": "ارسال",
-    "k21": "چهار سرویس، یک درگاه",
+    "k21": "مرکز عملیات امگا",
     "k22": "منوی ناوبری",
     "k23": "بستن منو",
     "k24": "سرویس‌ها",
@@ -93,7 +93,7 @@ OmegaLocale.register('page',{
     "k18": "اسأل",
     "k19": "اسأل أوميغا…",
     "k20": "إرسال",
-    "k21": "أربع خدمات، بوابة واحدة",
+    "k21": "مركز عمليات أوميغا",
     "k22": "قائمة التنقل",
     "k23": "إغلاق القائمة",
     "k24": "الخدمات",
@@ -108,6 +108,6 @@ OmegaLocale.register('page',{
     "k33": "{action} غير متصل بعد."
   }
 });
-const omegaKeys={"OmegaShell — Radial Gateway": "k0", "Connect Wallet": "k1", "Settings": "k2", "Open menu": "k3", "SIGN IN": "k4", "Sign In": "k5", "A 360° WEB3 INTERFACE": "k6", "360° WEB3": "k7", "FINANCE": "k8", "BLOCKCHAIN RPC": "k9", "TOKENOMICS": "k10", "CHAIN ANALYTICS": "k11", "Ω·Φ — FINANCE": "k12", "Ω·Π — BLOCKCHAIN RPC": "k13", "Ω·Τ — TOKENOMICS": "k14", "Ω·Ψ — CHAIN ANALYTICS": "k15", "Ask Omega": "k16", "OMEGA / AGENT": "k17", "ASK": "k18", "Ask Omega...": "k19", "Send": "k20", "FOUR SERVICES. ONE ENTRY.": "k21", "Navigation menu": "k22", "Close menu": "k23", "SERVICES": "k24", "WORKSPACE": "k25", "New Conversation": "k26", "Recent Chats": "k27", "Choose Model": "k28", "ACCOUNT": "k29", "Language": "k30", "Open this page in a wallet browser to connect.": "k31", "Wallet connection was not completed.": "k32", "{action} is not connected yet.": "k33"};
+const omegaKeys={"OmegaShell — Radial Gateway": "k0", "Connect Wallet": "k1", "Settings": "k2", "Open menu": "k3", "SIGN IN": "k4", "Sign In": "k5", "A 360° WEB3 INTERFACE": "k6", "360° WEB3": "k7", "FINANCE": "k8", "BLOCKCHAIN RPC": "k9", "TOKENOMICS": "k10", "CHAIN ANALYTICS": "k11", "Ω·Φ — FINANCE": "k12", "Ω·Π — BLOCKCHAIN RPC": "k13", "Ω·Τ — TOKENOMICS": "k14", "Ω·Ψ — CHAIN ANALYTICS": "k15", "Ask Omega": "k16", "OMEGA / AGENT": "k17", "ASK": "k18", "Ask Omega...": "k19", "Send": "k20", "OMEGA OPERATIONS": "k21", "Navigation menu": "k22", "Close menu": "k23", "SERVICES": "k24", "WORKSPACE": "k25", "New Conversation": "k26", "Recent Chats": "k27", "Choose Model": "k28", "ACCOUNT": "k29", "Language": "k30", "Open this page in a wallet browser to connect.": "k31", "Wallet connection was not completed.": "k32", "{action} is not connected yet.": "k33"};
 function L(text,vars){return omegaKeys[text]?OmegaLocale.t('page',omegaKeys[text],vars):text;}
 OmegaLocale.apply();
