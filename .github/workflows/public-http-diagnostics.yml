@@ -1,74 +1,51 @@
-name: Verify Omega two-level navigation
+name: Compact capability table browser test
 on:
   push:
     branches: [omega-http-diagnostics]
 permissions:
   contents: read
 jobs:
-  menu:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 7de2e47521f632716ecb66d417173cd1db464b54
+          ref: 0bd6e3680239a67776d25ca3756cc61f388d9de4
           persist-credentials: false
       - run: |
           python -m pip install --quiet playwright
           python -m playwright install chromium
           python -m http.server 8000 >/tmp/http.log 2>&1 &
-          mkdir -p /tmp/omega-menu
+          mkdir -p /tmp/omega-compact
           python - <<'PY'
           from playwright.sync_api import sync_playwright
           with sync_playwright() as p:
               browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
               page=browser.new_page(viewport={'width':375,'height':676},device_scale_factor=2,is_mobile=True,has_touch=True)
-              errors=[]
-              page.on('pageerror',lambda e:errors.append(str(e)))
-              page.goto('http://127.0.0.1:8000/',wait_until='load',timeout=30000)
+              page.goto('http://127.0.0.1:8000/operations/',wait_until='load',timeout=30000)
               page.evaluate("document.fonts.ready")
+              assert page.locator('.feature-group').count()==25
+              assert page.locator('.state-cell').count()==100
+              page.evaluate("document.querySelectorAll('details.service').forEach(e=>e.open=true)")
               for lang in ['fa','en','ar']:
-                  page.locator('.language-control select').select_option(lang)
-                  page.locator('.hamburger').click()
-                  assert page.locator('[data-drawer-view="main"]').is_visible()
-                  assert page.locator('.service-menu nav a').count()==9
-                  assert page.locator('.drawer').evaluate('(e)=>Math.abs(e.getBoundingClientRect().right-innerWidth)<1')
-                  page.screenshot(path='/tmp/omega-menu/main-'+lang+'.png')
-                  page.locator('[data-drawer-go="account"]').click()
-                  assert page.locator('[data-drawer-view="account"]').is_visible()
-                  assert page.locator('.google-entry').is_disabled()
-                  assert page.locator('.drawer-profile').is_visible()
-                  page.screenshot(path='/tmp/omega-menu/account-'+lang+'.png')
-                  page.locator('[data-drawer-view="account"] details').first.locator('summary').click()
-                  assert page.locator('[data-drawer-view="account"] details').first.get_attribute('open') is not None
-                  page.locator('.drawer-back').click()
-                  page.locator('[data-drawer-go="settings"]').click()
-                  assert page.locator('[data-drawer-view="settings"]').is_visible()
-                  assert page.locator('.drawer-language select').input_value()==lang
-                  page.screenshot(path='/tmp/omega-menu/settings-'+lang+'.png')
-                  page.locator('.drawer-back').click()
-                  page.locator('[data-drawer-go="history"]').click()
-                  assert page.locator('[data-drawer-view="history"]').is_visible()
-                  page.locator('.drawer-back').click()
-                  page.locator('.drawer .close').click()
-                  page.wait_for_timeout(350)
-                  assert page.locator('.drawer').is_hidden()
-                  print('PASS',lang,flush=True)
-              page.locator('.language-control select').select_option('fa')
-              page.locator('.signin').click()
-              assert page.locator('[data-drawer-view="account"]').is_visible()
-              page.locator('.drawer-back').click()
-              page.locator('[data-drawer-go="history"]').click()
-              page.locator('[data-drawer-chat="current"]').click()
-              page.wait_for_timeout(350)
-              assert page.locator('omega-agent-chat').evaluate("e=>!e.shadowRoot.querySelector('.panel').hidden")
-              print('PASS HEADER LOGIN AND CURRENT CHAT',flush=True)
-              assert not errors,errors
+                  page.locator('[data-locale-picker]').select_option(lang)
+                  result=page.evaluate("""()=>({rows:[...document.querySelectorAll('.feature-group')].map(e=>({h:e.getBoundingClientRect().height,code:e.querySelector('.code').textContent})),overflow:document.documentElement.scrollWidth>innerWidth,marks:[...document.querySelectorAll('.state-cell .mark')].every(e=>Math.abs(e.offsetWidth-e.offsetHeight)<1)})""")
+                  print('RESULT',lang,result,flush=True)
+                  assert not result['overflow'] and result['marks']
+                  assert max(r['h'] for r in result['rows'])<=64
+              page.locator('[data-locale-picker]').select_option('fa')
+              page.evaluate("document.querySelectorAll('details.service').forEach((e,i)=>e.open=i===0)")
+              page.locator('.feature-detail summary').first.scroll_into_view_if_needed()
+              page.screenshot(path='/tmp/omega-compact/persian.png')
+              page.locator('.feature-detail summary').first.click()
+              assert page.locator('.feature-detail').first.get_attribute('open') is not None
+              assert page.locator('.feature-detail p').first.is_visible()
+              print('PASS full description toggle',flush=True)
               browser.close()
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: omega-menu
-          path: /tmp/omega-menu/
-          retention-days: 7
+          name: compact-operations
+          path: /tmp/omega-compact/
