@@ -1,69 +1,45 @@
-name: Verify shared Omega assistant on all pages
+name: Check bilingual sidebar alignment
 on:
   push:
     branches: [omega-http-diagnostics]
 permissions:
   contents: read
 jobs:
-  continuity:
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 49f56b98c88022b1fcab0b37aa7608d473dd77c3
+          ref: 07d35efa043a6a3fffc31e65e4751c48b6fd239e
           persist-credentials: false
-      - name: Test shared session on mobile
-        run: |
+      - run: |
           python -m pip install --quiet playwright
           python -m playwright install chromium
           python -m http.server 8000 >/tmp/http.log 2>&1 &
+          mkdir -p /tmp/sidebar-review
           python - <<'PY'
           from playwright.sync_api import sync_playwright
-          routes=['/phi/','/pi/','/tau/','/psi/','/operations/','/commander/','/theta/','/xi/','/delta/','/iota/']
           with sync_playwright() as p:
               b=p.chromium.launch(headless=True,args=['--no-sandbox'])
-              page=b.new_page(viewport={'width':375,'height':643},is_mobile=True,has_touch=True)
-              page.add_init_script("""window.__calls=0;window.__payload=null;const nativeFetch=window.fetch.bind(window);window.fetch=async(url,opts)=>{if(String(url)==='https://rpcnode.omegadn.ir/omega/chat'){window.__calls++;window.__payload=JSON.parse(opts.body);return new Response(JSON.stringify({reply:'OMEGA TEST REPLY'}),{status:200,headers:{'Content-Type':'application/json'}})}return nativeFetch(url,opts)}""")
-              host=page.locator('omega-agent-chat')
-              def go(path):
-                  r=page.goto('http://127.0.0.1:8000'+path,wait_until='domcontentloaded',timeout=20000)
-                  assert r.status==200
-                  page.wait_for_function('!!window.OmegaChat')
-                  assert host.count()==1
-              def state():
-                  return host.evaluate("""e=>({open:!e.shadowRoot.querySelector('.panel').hidden,launcher:!e.shadowRoot.querySelector('.launch').hidden,history:e.shadowRoot.querySelector('.log').textContent,draft:e.shadowRoot.querySelector('input').value,logo:e.shadowRoot.querySelector('.launch img').complete&&e.shadowRoot.querySelector('.launch img').naturalWidth>0})""")
-              go('/')
-              page.locator('.core').click()
-              page.evaluate("window.OmegaChat.submit('OMEGA TEST QUESTION')")
-              assert state()['open'] and 'OMEGA TEST REPLY' in state()['history']
-              host.locator('.foot input').fill('DRAFT TEST')
-              for path in routes+['/']:
-                  go(path)
-                  s=state()
-                  assert s['open'] and 'OMEGA TEST QUESTION' in s['history'] and 'OMEGA TEST REPLY' in s['history'] and s['draft']=='DRAFT TEST'
-                  assert page.evaluate('window.__calls')==0
-                  print('PASS OPEN',path,flush=True)
-              page.evaluate('window.OmegaChat.close()')
-              for path in routes:
-                  go(path)
-                  s=state()
-                  assert not s['open'] and s['launcher'] and s['draft']=='DRAFT TEST'
-                  page.wait_for_function("document.querySelector('omega-agent-chat').shadowRoot.querySelector('.launch img').naturalWidth>0")
-                  assert 'OMEGA TEST REPLY' in s['history']
-                  assert page.evaluate('window.__calls')==0
-                  print('PASS CLOSED',path,flush=True)
-              host.locator('.launch').click()
-              assert state()['open']
-              page.evaluate("window.OmegaChat.submit('FOLLOW UP')")
-              assert page.evaluate("window.__payload.history.some(t=>t.content==='OMEGA TEST QUESTION')")
-              page.go_back(wait_until='domcontentloaded')
-              page.wait_for_function('!!window.OmegaChat')
-              assert state()['open'] and 'FOLLOW UP' in state()['history']
-              print('PASS BACK NAVIGATION AND FOLLOW-UP CONTEXT',flush=True)
-              page.evaluate("window.OmegaChat.clear()")
-              go('/operations/')
-              assert state()['history']==''
-              print('PASS RESET; ALL 11 PAGES; NO LIVE CHAT REQUESTS',flush=True)
+              page=b.new_page(viewport={'width':375,'height':676},device_scale_factor=2,is_mobile=True,has_touch=True)
+              page.goto('http://127.0.0.1:8000/',wait_until='load',timeout=25000)
+              for lang in ['fa','en','ar']:
+                  page.locator('.language-control select').select_option(lang)
+                  page.locator('.hamburger').click()
+                  page.evaluate("document.fonts.ready")
+                  data=page.evaluate("""()=>{let drawer=document.querySelector('.drawer'),d=drawer.getBoundingClientRect(),rtl=document.dir==='rtl';return {lang:document.documentElement.lang,edge:innerWidth-d.right,width:d.width,height:drawer.clientHeight,scroll:drawer.scrollHeight,items:[...drawer.querySelectorAll('.service-menu nav a')].map(e=>{let r=e.getBoundingClientRect(),i=e.querySelector('img').getBoundingClientRect(),l=e.querySelector('.drawer-service-label').getBoundingClientRect(),n=e.querySelector('.drawer-service-name').getBoundingClientRect(),g=e.querySelector('bdi').getBoundingClientRect();return {name:e.querySelector('.drawer-service-name').textContent,aligned:Math.abs((rtl?n.right:n.left)-(rtl?g.right:g.left))<1,within:r.left<=Math.min(i.left,l.left)&&r.right>=Math.max(i.right,l.right)&&g.bottom<=r.bottom+1,near:Math.abs(rtl?i.left-l.right:l.left-i.right)<8,overflow:e.querySelector('.drawer-service-name').scrollWidth>e.querySelector('.drawer-service-name').clientWidth+1}})}}""")
+                  print('SIDEBAR',data,flush=True)
+                  assert abs(data['edge'])<1 and data['height']==data['scroll'] and len(data['items'])==9
+                  assert all(i['aligned'] and i['within'] and i['near'] and not i['overflow'] for i in data['items'])
+                  page.screenshot(path='/tmp/sidebar-review/sidebar-'+lang+'.png')
+                  page.locator('.drawer .close').click()
+                  page.wait_for_timeout(350)
               b.close()
           PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bilingual-sidebar
+          path: /tmp/sidebar-review/
+          retention-days: 7
