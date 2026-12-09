@@ -1,27 +1,59 @@
-name: Public website connectivity diagnostic
+name: Compare root and Operations browser access
 on:
   push:
     branches: [omega-http-diagnostics]
 permissions:
   contents: read
+  pages: read
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: DNS and public HTTPS
+      - name: Compare HTTP, HTTPS, certificate and Pages configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          for domain in rpcnode.ir www.rpcnode.ir soheilnikzad.github.io; do
-            echo "DNS: $domain"
-            for type in A AAAA CNAME; do dig +time=3 +tries=1 +short "$domain" "$type"; done
+          set +e
+          gh api repos/SoheilNikzad/omega-shell/pages --jq '{cname,html_url,https_enforced,https_certificate,status,build_type,source}'
+          gh api repos/SoheilNikzad/omega-shell/pages/health --jq '.'
+          for u in http://rpcnode.ir/ http://rpcnode.ir/operations http://rpcnode.ir/operations/ https://rpcnode.ir/ https://rpcnode.ir/operations/ http://www.rpcnode.ir/ https://www.rpcnode.ir/operations/; do
+            echo "URL: $u"
+            rm -f /tmp/body /tmp/headers
+            curl -sS --compressed --connect-timeout 6 --max-time 12 -D /tmp/headers -o /tmp/body -w 'HTTP=%{http_code} bytes=%{size_download} time=%{time_total} remote=%{remote_ip} redirect=%{redirect_url}\n' "$u"
+            grep -Ei '^(HTTP/|location:|content-type:|content-length:|content-encoding:|server:)' /tmp/headers
+            if test -f /tmp/body; then wc -c /tmp/body; grep -o '<title>[^<]*' /tmp/body | head -1; fi
           done
-          for url in https://rpcnode.ir/ https://rpcnode.ir/operations/ https://soheilnikzad.github.io/omega-shell/operations/; do
-            echo "HTTP: $url"
-            curl -4 -sS -L --connect-timeout 8 --max-time 15 -D /tmp/headers -o /tmp/page -w 'http=%{http_code} remote=%{remote_ip} bytes=%{size_download} tls=%{ssl_verify_result}\n' "$url" || true
-            head -20 /tmp/headers || true
-            if test -f /tmp/page; then sha256sum /tmp/page; grep -o '<title>[^<]*' /tmp/page | head -1; fi
-            rm -f /tmp/page /tmp/headers
+          for ip in 185.199.108.153 185.199.109.153 185.199.110.153 185.199.111.153; do
+            echo "CERTIFICATE: $ip"
+            timeout 8 openssl s_client -connect "$ip:443" -servername rpcnode.ir </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName
           done
-          echo "GitHub Pages direct IPv4 with custom hostname"
-          curl -sS --resolve rpcnode.ir:443:185.199.108.153 --connect-timeout 8 --max-time 15 -o /dev/null -w 'http=%{http_code} remote=%{remote_ip} tls=%{ssl_verify_result}\n' https://rpcnode.ir/operations/ || true
+          echo "DNS CAA"
+          dig +short CAA rpcnode.ir
+          echo "DNS authoritative records"
+          dig +short NS rpcnode.ir
+          exit 0
+      - name: Browser compare
+        shell: bash
+        run: |
+          set +e
+          python -m pip install --quiet playwright
+          python -m playwright install chromium
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True,args=['--no-sandbox'])
+              for url in ['http://rpcnode.ir/','http://rpcnode.ir/operations/','https://rpcnode.ir/','https://rpcnode.ir/operations/']:
+                  page=browser.new_page(viewport={'width':390,'height':844})
+                  errors=[]
+                  page.on('requestfailed',lambda r:errors.append(str(r.url)[:180]+' '+str(r.failure)))
+                  try:
+                      resp=page.goto(url,wait_until='domcontentloaded',timeout=15000)
+                      page.evaluate("Promise.race([document.fonts.ready, new Promise(r=>setTimeout(r,8000))])")
+                      print('BROWSER',url,'status',resp.status,'final',page.url,'title',page.title(),'fonts',page.evaluate("Array.from(document.fonts).map(f=>[f.family,f.status])"),'body',len(page.locator('body').inner_text()),'errors',errors[:12],flush=True)
+                  except Exception as e:
+                      print('BROWSER',url,str(e)[:800],errors[:8],flush=True)
+                  page.close()
+              browser.close()
+          PY
