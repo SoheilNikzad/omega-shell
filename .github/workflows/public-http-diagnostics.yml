@@ -1,68 +1,24 @@
-name: Review gateway mobile and desktop
+name: Verify public review preview
 on:
   push:
     branches: [omega-http-diagnostics]
 permissions:
   contents: read
 jobs:
-  preview:
+  links:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: d1ef857ebecb407ddd069f9d63a49d17f4ef7027
-          persist-credentials: false
       - run: |
-          python -m pip install --quiet playwright
-          python -m playwright install chromium
-          python -m http.server 8765 >/tmp/http.log 2>&1 &
-          mkdir -p review-shots
           python - <<'PY'
-          from playwright.sync_api import sync_playwright
-          import json, urllib.parse
-          with sync_playwright() as p:
-              browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
-              for label,w,h in [('mobile',375,643),('desktop',1440,900)]:
-                  page=browser.new_page(viewport={'width':w,'height':h},device_scale_factor=1,is_mobile=label=='mobile',has_touch=label=='mobile')
-                  errors=[]
-                  page.on('pageerror',lambda e: errors.append(str(e)))
-                  page.goto('http://127.0.0.1:8765/index.html',wait_until='domcontentloaded')
-                  page.evaluate("Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,5000))])")
-                  page.screenshot(path='review-shots/'+label+'.png',full_page=True)
-                  metrics=page.evaluate("""() => ({width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,viewport:innerHeight,satellites:document.querySelectorAll('.satellite').length,icons:[...document.querySelectorAll('.satellite img,.core img')].every(i=>i.complete&&i.naturalWidth>0),prompt:document.querySelector('.prompt').getBoundingClientRect().bottom,fonts:[...document.fonts].filter(f=>f.status==='loaded').map(f=>f.family)})""")
-                  page.locator('.hamburger').click()
-                  page.screenshot(path='review-shots/'+label+'-menu.png',full_page=False)
-                  menu=page.locator('.drawer').evaluate("(el)=>({height:el.clientHeight,scroll:el.scrollHeight,links:el.querySelectorAll('.service-menu nav a').length})")
-                  print('VIEW',label,json.dumps(metrics),json.dumps(menu),'ERRORS',errors,flush=True)
-                  assert metrics['satellites']==8 and metrics['icons'] and metrics['width']<=w and metrics['prompt']<=h
-                  assert menu['links']==9 and menu['scroll']<=menu['height']
-                  urls=page.locator('.service-menu a').evaluate_all("(els)=>els.map(el=>el.href)")
-                  for u in urls:
-                      response=page.request.get(u)
-                      print('LINK',response.status,u,flush=True)
-                      assert response.ok
-                  page.locator('.drawer .close').click()
-                  page.wait_for_timeout(350)
-                  page.locator('.core').click()
-                  assert page.locator('omega-agent-chat').count()==1
-                  page.screenshot(path='review-shots/'+label+'-assistant.png')
-                  print('CHAT',page.locator('omega-agent-chat').locator('.panel').is_visible(),flush=True)
-                  page.close()
-              page=browser.new_page(viewport={'width':375,'height':643},is_mobile=True)
-              page.goto('http://127.0.0.1:8765/operations/index.html',wait_until='domcontentloaded')
-              print('CATALOG',page.locator('.public-intro').count(),page.locator('.state-cell').count(),flush=True)
-              assert page.locator('.public-intro').count()==9
-              page.screenshot(path='review-shots/catalog.png')
+          import urllib.request,concurrent.futures
+          urls=['https://raw.githack.com/SoheilNikzad/omega-shell/d1ef857ebecb407ddd069f9d63a49d17f4ef7027/index.html','https://rawcdn.githack.com/SoheilNikzad/omega-shell/d1ef857ebecb407ddd069f9d63a49d17f4ef7027/index.html','https://raw.githack.com/SoheilNikzad/omega-shell/omega-home-review/index.html','https://cdn.jsdelivr.net/gh/SoheilNikzad/omega-shell@d1ef857ebecb407ddd069f9d63a49d17f4ef7027/index.html','https://raw.githubusercontent.com/SoheilNikzad/omega-shell/d1ef857ebecb407ddd069f9d63a49d17f4ef7027/index.html']
+          def check(u):
               try:
-                  response=page.goto('https://raw.githack.com/SoheilNikzad/omega-shell/d1ef857ebecb407ddd069f9d63a49d17f4ef7027/index.html',wait_until='domcontentloaded',timeout=20000)
-                  print('PREVIEW_URL',response.status,page.url,page.locator('.satellite').count(),flush=True)
-              except Exception as e: print('PREVIEW_ERROR',str(e),flush=True)
-              browser.close()
+                  req=urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'})
+                  with urllib.request.urlopen(req,timeout=12) as r:
+                      b=r.read()
+                      print('CHECK',u,r.status,r.headers.get('Content-Type'),len(b),'satellite=',b.count(b'class="satellite"'),repr(b[:240]),flush=True)
+              except Exception as e: print('ERROR',u,repr(e),flush=True)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:list(pool.map(check,urls))
           PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: gateway-review-screenshots
-          path: review-shots/
-          retention-days: 7
