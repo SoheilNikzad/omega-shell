@@ -1,46 +1,65 @@
-name: Verify approved homepage on production
+name: Verify minimal homepage controls and Psi beta form
 on:
   push:
     branches: [omega-http-diagnostics]
 permissions:
   contents: read
 jobs:
-  live:
+  preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
-      - name: Verify public navigation and new release
+      - uses: actions/checkout@v4
+        with:
+          ref: 53a440ebecec67c8103c48bbe463771e8bb44781
+          persist-credentials: false
+      - name: Browser checks
         run: |
           python -m pip install --quiet playwright
           python -m playwright install chromium
+          python -m http.server 8000 >/tmp/http.log 2>&1 &
+          mkdir -p /tmp/omega-minimal
           python - <<'PY'
           from playwright.sync_api import sync_playwright
           with sync_playwright() as p:
               b=p.chromium.launch(headless=True,args=['--no-sandbox'])
-              page=b.new_page(viewport={'width':375,'height':643},is_mobile=True,has_touch=True)
+              page=b.new_page(viewport={'width':375,'height':643},device_scale_factor=2,is_mobile=True,has_touch=True)
               errors=[]
               page.on('pageerror',lambda e:errors.append(str(e)))
-              for i in range(5):
-                  r=page.goto('http://rpcnode.ir/?release=6646bbab',wait_until='domcontentloaded',timeout=15000)
-                  if page.locator('.satellite').count()==8:break
-                  page.wait_for_timeout(3000)
-              assert r.status==200
-              assert page.locator('.satellite').count()==8
+              page.goto('http://127.0.0.1:8000/',wait_until='load',timeout=25000)
               page.evaluate("document.fonts.ready")
-              print('LIVE HOME',r.status,page.locator('.satellite').count(),page.url,flush=True)
+              assert page.locator('.core-label').inner_text()=='دستیار جامع وب ۳'
+              assert page.locator('.home .eyebrow').count()==0
+              assert page.locator('.home>.catalog-link').inner_text()=='معرفی همه سرویس‌ها'
+              page.screenshot(path='/tmp/omega-minimal/home.png')
+              page.locator('.language-control select').select_option('en')
+              assert page.locator('.core-label').inner_text()=='Universal Web3 assistant'
+              page.locator('.language-control select').select_option('fa')
               page.locator('.hamburger').click()
-              assert page.locator('.service-menu nav a').count()==9
-              page.locator('.service-menu .catalog-link').click()
-              page.wait_for_load_state('domcontentloaded')
-              assert page.locator('details.service').count()==9
-              assert page.locator('details.service[open]').count()==0
-              page.locator('#pi summary').click()
-              assert page.locator('#pi').evaluate('(e)=>e.open')
-              print('LIVE OPERATIONS',page.url,page.locator('details.service').count(),flush=True)
-              for path in ['commander','theta','xi','delta','iota','phi','pi','psi','tau']:
-                  r=page.request.get('http://rpcnode.ir/'+path+'/index.html',timeout=10000)
-                  print('LIVE SERVICE',path,r.status,flush=True)
-                  assert r.status==200
+              assert page.locator('.service-menu .catalog-link').inner_text()=='خدمات امگا'
+              print('DRAWER',page.locator('.drawer').evaluate("(e)=>({width:e.clientWidth,scroll:e.scrollHeight,height:e.clientHeight})"),flush=True)
+              page.screenshot(path='/tmp/omega-minimal/sidebar.png')
+              page.locator('.drawer .close').click()
+              page.wait_for_timeout(350)
+              page.locator('.signin').click()
+              assert '/theta/index.html#login' in page.url
+              page.locator('#connect-wallet').click()
+              assert 'شناسایی نشد' in page.locator('#wallet-state').inner_text()
+              print('LOGIN ENTRY',page.url,flush=True)
+              page.goto('http://127.0.0.1:8000/psi/',wait_until='load')
+              assert page.locator('.psi-service-heading img').get_attribute('src')=='../operations/assets/psi.svg'
+              assert page.locator('.psi-service-heading h1').inner_text()=='Omega Psi'
+              assert page.locator('#beta-form').count()==1
+              assert page.locator('#fullName').get_attribute('required') is not None
+              page.screenshot(path='/tmp/omega-minimal/psi.png',full_page=True)
+              print('PSI FORM',page.locator('#beta-form input,#beta-form select,#beta-form textarea').count(),flush=True)
               print('PAGE ERRORS',errors,flush=True)
+              assert not errors
               b.close()
           PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: omega-minimal
+          path: /tmp/omega-minimal/
+          retention-days: 7
