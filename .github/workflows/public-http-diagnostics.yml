@@ -1,65 +1,35 @@
-name: Verify minimal homepage controls and Psi beta form
+name: Verify homepage typography and geometry
 on:
   push:
     branches: [omega-http-diagnostics]
 permissions:
   contents: read
 jobs:
-  preview:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 53a440ebecec67c8103c48bbe463771e8bb44781
+          ref: 4c4146bd1034bf81117bb3015f1e0a5c6dac92a8
           persist-credentials: false
-      - name: Browser checks
-        run: |
+      - run: |
           python -m pip install --quiet playwright
           python -m playwright install chromium
           python -m http.server 8000 >/tmp/http.log 2>&1 &
-          mkdir -p /tmp/omega-minimal
           python - <<'PY'
           from playwright.sync_api import sync_playwright
           with sync_playwright() as p:
-              b=p.chromium.launch(headless=True,args=['--no-sandbox'])
-              page=b.new_page(viewport={'width':375,'height':643},device_scale_factor=2,is_mobile=True,has_touch=True)
-              errors=[]
-              page.on('pageerror',lambda e:errors.append(str(e)))
+              browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+              page=browser.new_page(viewport={'width':375,'height':643},is_mobile=True,has_touch=True)
               page.goto('http://127.0.0.1:8000/',wait_until='load',timeout=25000)
               page.evaluate("document.fonts.ready")
-              assert page.locator('.core-label').inner_text()=='دستیار جامع وب ۳'
-              assert page.locator('.home .eyebrow').count()==0
-              assert page.locator('.home>.catalog-link').inner_text()=='معرفی همه سرویس‌ها'
-              page.screenshot(path='/tmp/omega-minimal/home.png')
-              page.locator('.language-control select').select_option('en')
-              assert page.locator('.core-label').inner_text()=='Universal Web3 assistant'
-              page.locator('.language-control select').select_option('fa')
-              page.locator('.hamburger').click()
-              assert page.locator('.service-menu .catalog-link').inner_text()=='خدمات امگا'
-              print('DRAWER',page.locator('.drawer').evaluate("(e)=>({width:e.clientWidth,scroll:e.scrollHeight,height:e.clientHeight})"),flush=True)
-              page.screenshot(path='/tmp/omega-minimal/sidebar.png')
-              page.locator('.drawer .close').click()
-              page.wait_for_timeout(350)
-              page.locator('.signin').click()
-              assert '/theta/index.html#login' in page.url
-              page.locator('#connect-wallet').click()
-              assert 'شناسایی نشد' in page.locator('#wallet-state').inner_text()
-              print('LOGIN ENTRY',page.url,flush=True)
-              page.goto('http://127.0.0.1:8000/psi/',wait_until='load')
-              assert page.locator('.psi-service-heading img').get_attribute('src')=='../operations/assets/psi.svg'
-              assert page.locator('.psi-service-heading h1').inner_text()=='Omega Psi'
-              assert page.locator('#beta-form').count()==1
-              assert page.locator('#fullName').get_attribute('required') is not None
-              page.screenshot(path='/tmp/omega-minimal/psi.png',full_page=True)
-              print('PSI FORM',page.locator('#beta-form input,#beta-form select,#beta-form textarea').count(),flush=True)
-              print('PAGE ERRORS',errors,flush=True)
-              assert not errors
-              b.close()
+              data=page.evaluate("""()=>{let p=document.querySelector('.prompt').getBoundingClientRect(),b=document.querySelector('.send').getBoundingClientRect(),o=document.querySelector('.orbit-lines').getBoundingClientRect(),c=document.querySelector('.core img').getBoundingClientRect();return {font:getComputedStyle(document.querySelector('.satellite bdi')).fontFamily,weight:getComputedStyle(document.querySelector('.satellite bdi')).fontWeight,persian:getComputedStyle(document.querySelector('.core-code')).fontFamily,fonts:[...document.fonts].filter(f=>f.status==='loaded').map(f=>f.family),offsetX:b.x+b.width/2-p.x-p.height/2,offsetY:b.y+b.height/2-p.y-p.height/2,coreDX:c.x+c.width/2-o.x-o.width/2,coreDY:c.y+c.height/2-o.y-o.height/2,header:[...document.querySelector('.actions').children].filter(e=>e.getBoundingClientRect().width>0).map(e=>e.className),wallet:document.querySelector('.satellite[href*="theta"] span').textContent,fiat:document.querySelector('.satellite[href*="phi"] span').textContent}}""")
+              print('RESULT',data,flush=True)
+              assert abs(data['offsetX'])<1 and abs(data['offsetY'])<1
+              assert abs(data['coreDX'])<1 and abs(data['coreDY'])<1
+              assert data['wallet']=='کیف پول' and data['fiat']=='خدمات فیات'
+              assert data['header']==['language-control','signin','wallet','hamburger']
+              assert 'Comfortaa' in data['font'] and 'Vazirmatn' in data['persian']
+              browser.close()
           PY
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: omega-minimal
-          path: /tmp/omega-minimal/
-          retention-days: 7
