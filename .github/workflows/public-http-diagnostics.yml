@@ -1,24 +1,69 @@
-name: Verify public review preview
+name: Review homepage and accordion on mobile
 on:
   push:
     branches: [omega-http-diagnostics]
 permissions:
   contents: read
 jobs:
-  links:
+  preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 4
     steps:
-      - run: |
+      - uses: actions/checkout@v4
+        with:
+          ref: d5d19eb07a624d3a3dc13268b3919ce073a36ea0
+          persist-credentials: false
+      - name: Capture and test review pages
+        run: |
+          python -m pip install --quiet playwright
+          python -m playwright install chromium
+          python -m http.server 8000 >/tmp/omega-http.log 2>&1 &
+          mkdir -p /tmp/omega-preview
           python - <<'PY'
-          import urllib.request,concurrent.futures
-          urls=['https://raw.githack.com/SoheilNikzad/omega-shell/d1ef857ebecb407ddd069f9d63a49d17f4ef7027/index.html','https://rawcdn.githack.com/SoheilNikzad/omega-shell/d1ef857ebecb407ddd069f9d63a49d17f4ef7027/index.html','https://raw.githack.com/SoheilNikzad/omega-shell/omega-home-review/index.html','https://cdn.jsdelivr.net/gh/SoheilNikzad/omega-shell@d1ef857ebecb407ddd069f9d63a49d17f4ef7027/index.html','https://raw.githubusercontent.com/SoheilNikzad/omega-shell/d1ef857ebecb407ddd069f9d63a49d17f4ef7027/index.html']
-          def check(u):
-              try:
-                  req=urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'})
-                  with urllib.request.urlopen(req,timeout=12) as r:
-                      b=r.read()
-                      print('CHECK',u,r.status,r.headers.get('Content-Type'),len(b),'satellite=',b.count(b'class="satellite"'),repr(b[:240]),flush=True)
-              except Exception as e: print('ERROR',u,repr(e),flush=True)
-          with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:list(pool.map(check,urls))
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b=p.chromium.launch(headless=True,args=['--no-sandbox'])
+              page=b.new_page(viewport={'width':375,'height':643},device_scale_factor=2,is_mobile=True,has_touch=True)
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto('http://127.0.0.1:8000/',wait_until='load',timeout=25000)
+              page.evaluate("document.fonts.ready")
+              print('HOME',page.locator('.satellite').count(),'orbit',page.locator('.orbit').bounding_box(),'prompt',page.locator('.prompt').bounding_box(), 'errors',errors)
+              assert page.locator('.satellite').count()==8
+              assert page.locator('.prompt').bounding_box()['y']+page.locator('.prompt').bounding_box()['height']<=643
+              assert page.locator('.satellite img').evaluate_all("(els)=>els.every(i=>i.complete&&i.naturalWidth>0)")
+              page.screenshot(path='/tmp/omega-preview/home-mobile.png')
+              page.locator('.hamburger').click()
+              page.wait_for_timeout(400)
+              print('DRAWER',page.locator('.drawer').evaluate("(e)=>({height:e.clientHeight,scroll:e.scrollHeight})"))
+              assert page.locator('.service-menu nav a').count()==9
+              page.screenshot(path='/tmp/omega-preview/sidebar-mobile.png')
+              page.locator('.service-menu .catalog-link').click()
+              page.wait_for_load_state('load')
+              assert page.locator('details.service').count()==9
+              assert page.locator('details.service[open]').count()==0
+              page.evaluate("document.fonts.ready")
+              print('ACCORDION',page.locator('details.service').count(),'last',page.locator('#iota summary').bounding_box())
+              page.screenshot(path='/tmp/omega-preview/operations-closed.png')
+              page.locator('#pi summary').click()
+              assert page.locator('#pi').evaluate('(e)=>e.open')
+              assert page.locator('#pi tbody tr').count()==4
+              page.screenshot(path='/tmp/omega-preview/operations-open.png')
+              page.locator('#pi summary').click()
+              assert page.locator('details.service[open]').count()==0
+              page.goto('http://127.0.0.1:8000/xi/index.html',wait_until='load')
+              assert page.locator('.caps>div').count()==7
+              page.screenshot(path='/tmp/omega-preview/xi-mobile.png',full_page=True)
+              page.goto('http://127.0.0.1:8000/',wait_until='load')
+              page.locator('.core').click()
+              assert page.locator('omega-agent-chat').evaluate("(e)=>!e.shadowRoot.querySelector('.panel').hidden")
+              page.screenshot(path='/tmp/omega-preview/commander-mobile.png')
+              print('PAGE ERRORS',errors)
+              b.close()
           PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: omega-home-review
+          path: /tmp/omega-preview/
+          retention-days: 7
