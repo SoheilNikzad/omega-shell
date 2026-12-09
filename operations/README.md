@@ -1,0 +1,5 @@
+# Omega Services
+
+The `/operations/` route describes the nine Omega services, beginning with Omega Commander. The capability matrix distinguishes setup, testing, API and agent access. It is a dated public-facing service description, not a PMO dashboard or live telemetry. The 22 existing checklist capabilities and three additional Commander capabilities are represented; `services.json` is the matching structured snapshot. Update the public descriptions and status evidence together. Do not place internal operational records, credentials, or private customer information in this public repository. No publish or deployment is implied by a source commit.
+
+The page uses the existing nine SVG assets and same-origin Comfortaa, Outfit and Vazirmatn variable fonts from google/fonts under SIL OFL 1.1; their license files accompany the assets. The document renders its initial Persian content without JavaScript, while the shared locale helper supports English and Arabic. Statuses are documented scope-specific claims, not new live tests.
