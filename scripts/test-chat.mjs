@@ -55,7 +55,7 @@ try{
   assert.equal(await visible(),true);
   await evaluate("window.OmegaChat.submit('TEST QUESTION')");
   assert.match(await chatText(),/TEST QUESTIONTEST RESPONSE/);
-  for(const path of ['/phi/','/pi/','/tau/','/psi/','/']){
+  for(const path of ['/phi/','/pi/','/tau/','/psi/','/operations/','/commander/','/theta/','/xi/','/delta/','/iota/','/']){
     await go(path);
     assert.equal(await visible(),true);
     assert.match(await chatText(),/TEST QUESTIONTEST RESPONSE/);
@@ -72,6 +72,15 @@ try{
   assert.equal(await evaluate('window.__omegaTestCalls'),0);
   await evaluate("window.OmegaChat.close()");
   await go('/tau/');assert.equal(await visible(),false);
+  for(const path of ['/operations/','/commander/','/theta/','/xi/','/delta/','/iota/']){
+    await go(path);assert.equal(await visible(),false);
+    assert.equal(await evaluate("!"+shadow+".querySelector('.launch').hidden"),true);
+    assert.equal(await evaluate(shadow+".querySelector('.launch img').complete && "+shadow+".querySelector('.launch img').naturalWidth>0"),true);
+    assert.match(await chatText(),/TEST QUESTIONTEST RESPONSE/);
+    assert.equal(await evaluate(shadow+".querySelector('input').value"),'BUSY TEST');
+    assert.equal(await evaluate('window.__omegaTestCalls'),0);
+    console.log('PASS closed launcher and draft retained',path);
+  }
   await evaluate("window.OmegaChat.open()");
   await evaluate("window.OmegaChat.clear()");
   assert.equal(await chatText(),'');

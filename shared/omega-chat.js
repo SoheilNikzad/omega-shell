@@ -11,7 +11,7 @@
   const KEY = 'omega.chat.session.v1';
   const brandLogo = new URL('../operations/assets/core.svg', document.currentScript.src).href;
   const API = 'https://rpcnode.omegadn.ir/omega/chat';
-  const modulePage = /\/(phi|pi|tau|psi)(\/|$)/.test(location.pathname);
+  const modulePage = /\/(phi|pi|tau|psi|commander|theta|xi|delta|iota|operations)(\/|$)/.test(location.pathname);
   const fresh = () => ({open:modulePage, history:[], draft:'', pending:null});
   function cleanSources(value) {
     return Array.isArray(value)?value.slice(0,4).flatMap(x=>{
@@ -19,6 +19,7 @@
       try {const u=new URL(x.url);return u.protocol==='https:'&&!u.username&&!u.password&&(!u.port||u.port==='443')?[{title:x.title.slice(0,220),url:x.url}]:[];}catch(_){return [];}
     }):[];
   }
+  function readState() {
   let state = fresh();
   try {
     const saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
@@ -29,6 +30,9 @@
       state.pending = typeof saved.pending === 'string' ? saved.pending.slice(0,1200) : null;
     }
   } catch (_) {}
+  return state;
+  }
+  let state = readState();
   let interrupted = Boolean(state.pending);
   if (state.pending) {state.draft ||= state.pending; state.pending = null;}
   let busy = false;
@@ -112,6 +116,8 @@
   }
   shadow.querySelector('form').addEventListener('submit',e=>{e.preventDefault();submit(field.value);});
   window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue='';}});
+  // Back/forward cache may restore an older page instance. Rehydrate the shared tab state.
+  window.addEventListener('pageshow',e=>{if(!e.persisted||busy)return;state=readState();const wasPending=Boolean(state.pending);if(wasPending){state.draft ||= state.pending;state.pending=null;}log.replaceChildren();for(const turn of state.history)bubble(turn.content,turn.role,turn.sources);field.value=state.draft;setStatus(wasPending?'interrupted':'');render();save();});
   window.OmegaChat=Object.freeze({open,close,clear,submit});
   document.querySelector('.core')?.addEventListener('click',()=>open(false));
   const mainPrompt=document.querySelector('.prompt');
