@@ -39,7 +39,7 @@ jobs:
                   print('DRAWER',lang,info,flush=True)
                   assert info['dir']==('rtl' if lang=='fa' else 'ltr')
                   page.screenshot(path='/tmp/omega-alignment/sidebar-'+lang+'.png')
-                  page.locator('.close').click()
+                  page.locator('.drawer .close').click()
                   page.wait_for_timeout(350)
               for lang in ['fa','en']:
                   page.goto('http://127.0.0.1:8000/operations/index.html',wait_until='load')
