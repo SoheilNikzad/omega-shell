@@ -11,7 +11,7 @@
   const KEY = 'omega.chat.session.v1';
   const brandLogo = new URL('../operations/assets/core.svg', document.currentScript.src).href;
   const API = 'https://rpcnode.omegadn.ir/omega/chat';
-  const modulePage = /^\/(phi|pi|tau|psi)(\/|$)/.test(location.pathname);
+  const modulePage = /\/(phi|pi|tau|psi)(\/|$)/.test(location.pathname);
   const fresh = () => ({open:modulePage, history:[], draft:'', pending:null});
   function cleanSources(value) {
     return Array.isArray(value)?value.slice(0,4).flatMap(x=>{
