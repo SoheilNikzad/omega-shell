@@ -1,38 +1,68 @@
-name: Test root and Operations from independent regional networks
+name: Review gateway mobile and desktop
 on:
   push:
     branches: [omega-http-diagnostics]
 permissions:
   contents: read
 jobs:
-  probe:
+  preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - name: Globalping regional HTTP comparison
-        run: |
+      - uses: actions/checkout@v4
+        with:
+          ref: d1ef857ebecb407ddd069f9d63a49d17f4ef7027
+          persist-credentials: false
+      - run: |
+          python -m pip install --quiet playwright
+          python -m playwright install chromium
+          python -m http.server 8765 >/tmp/http.log 2>&1 &
+          mkdir -p review-shots
           python - <<'PY'
-          import urllib.request,urllib.error,json,time,concurrent.futures
-          base='https://api.globalping.io/v1'
-          def req(path,payload=None):
-              r=urllib.request.Request(base+path,data=json.dumps(payload).encode() if payload else None,headers={'Content-Type':'application/json','User-Agent':'Omega-public-site-diagnostic/1.0'})
-              with urllib.request.urlopen(r,timeout=12) as f:return json.load(f)
-          def probe(country):
-              first=None
-              for path in ['/','/operations/']:
-                  try:
-                      loc=[{'country':country,'limit':2}] if not first else first
-                      data={'target':'rpcnode.ir','type':'http','locations':loc,'measurementOptions':{'protocol':'HTTP','request':{'path':path,'method':'GET'}}}
-                      a=req('/measurements',data)
-                      print('START',country,path,a,flush=True)
-                      for i in range(10):
-                          time.sleep(2)
-                          r=req('/measurements/'+a['id'])
-                          if r['status']!='in-progress':break
-                      for x in r['results']:
-                          p=x['probe'];v=x['result']
-                          print('RESULT',country,path,json.dumps({'country':p.get('country'),'city':p.get('city'),'asn':p.get('asn'),'network':p.get('network'),'status':v.get('status'),'code':v.get('statusCode'),'ip':v.get('resolvedAddress'),'timings':v.get('timings'),'raw':v.get('rawOutput','')[:1200]}),flush=True)
-                  except urllib.error.HTTPError as e: print('APIERROR',country,path,e.code,e.read().decode()[:800],flush=True)
-                  except Exception as e: print('ERROR',country,path,repr(e),flush=True)
-          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:list(ex.map(probe,['IR','TR','DE']))
+          from playwright.sync_api import sync_playwright
+          import json, urllib.parse
+          with sync_playwright() as p:
+              browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+              for label,w,h in [('mobile',375,643),('desktop',1440,900)]:
+                  page=browser.new_page(viewport={'width':w,'height':h},device_scale_factor=1,is_mobile=label=='mobile',has_touch=label=='mobile')
+                  errors=[]
+                  page.on('pageerror',lambda e: errors.append(str(e)))
+                  page.goto('http://127.0.0.1:8765/index.html',wait_until='domcontentloaded')
+                  page.evaluate("Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,5000))])")
+                  page.screenshot(path='review-shots/'+label+'.png',full_page=True)
+                  metrics=page.evaluate("""() => ({width:document.documentElement.scrollWidth,height:document.documentElement.scrollHeight,viewport:innerHeight,satellites:document.querySelectorAll('.satellite').length,icons:[...document.querySelectorAll('.satellite img,.core img')].every(i=>i.complete&&i.naturalWidth>0),prompt:document.querySelector('.prompt').getBoundingClientRect().bottom,fonts:[...document.fonts].filter(f=>f.status==='loaded').map(f=>f.family)})""")
+                  page.locator('.hamburger').click()
+                  page.screenshot(path='review-shots/'+label+'-menu.png',full_page=False)
+                  menu=page.locator('.drawer').evaluate("(el)=>({height:el.clientHeight,scroll:el.scrollHeight,links:el.querySelectorAll('.service-menu nav a').length})")
+                  print('VIEW',label,json.dumps(metrics),json.dumps(menu),'ERRORS',errors,flush=True)
+                  assert metrics['satellites']==8 and metrics['icons'] and metrics['width']<=w and metrics['prompt']<=h
+                  assert menu['links']==9 and menu['scroll']<=menu['height']
+                  urls=page.locator('.service-menu a').evaluate_all("(els)=>els.map(el=>el.href)")
+                  for u in urls:
+                      response=page.request.get(u)
+                      print('LINK',response.status,u,flush=True)
+                      assert response.ok
+                  page.locator('.drawer .close').click()
+                  page.wait_for_timeout(350)
+                  page.locator('.core').click()
+                  assert page.locator('omega-agent-chat').count()==1
+                  page.screenshot(path='review-shots/'+label+'-assistant.png')
+                  print('CHAT',page.locator('omega-agent-chat').locator('.panel').is_visible(),flush=True)
+                  page.close()
+              page=browser.new_page(viewport={'width':375,'height':643},is_mobile=True)
+              page.goto('http://127.0.0.1:8765/operations/index.html',wait_until='domcontentloaded')
+              print('CATALOG',page.locator('.public-intro').count(),page.locator('.state-cell').count(),flush=True)
+              assert page.locator('.public-intro').count()==9
+              page.screenshot(path='review-shots/catalog.png')
+              try:
+                  response=page.goto('https://raw.githack.com/SoheilNikzad/omega-shell/d1ef857ebecb407ddd069f9d63a49d17f4ef7027/index.html',wait_until='domcontentloaded',timeout=20000)
+                  print('PREVIEW_URL',response.status,page.url,page.locator('.satellite').count(),flush=True)
+              except Exception as e: print('PREVIEW_ERROR',str(e),flush=True)
+              browser.close()
           PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gateway-review-screenshots
+          path: review-shots/
+          retention-days: 7
