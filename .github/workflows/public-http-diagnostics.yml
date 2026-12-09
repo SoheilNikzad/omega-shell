@@ -1,34 +1,53 @@
-name: Capture live Operations screenshot
+name: Compare root and Operations across network locations
 on:
   push:
     branches: [omega-http-diagnostics]
 permissions:
   contents: read
 jobs:
-  capture:
+  edge:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 3
     steps:
-      - name: Open live website in Chromium and capture
+      - name: Compare complete responses from all four GitHub Pages IPv4 edges
+        shell: bash
         run: |
-          python -m pip install --quiet playwright
-          python -m playwright install chromium
-          mkdir -p screenshots
+          set +e
+          for ip in 185.199.108.153 185.199.109.153 185.199.110.153 185.199.111.153; do
+            for path in / /operations/ /operations/index.html /operations/fonts/vazirmatn.woff2 /operations/fonts/comfortaa.ttf; do
+              echo "EDGE $ip $path"
+              curl --http1.1 --compressed --resolve rpcnode.ir:80:$ip -sS --connect-timeout 4 --max-time 8 -o /tmp/resp -w 'status=%{http_code} bytes=%{size_download} ttfb=%{time_starttransfer} total=%{time_total}\n' "http://rpcnode.ir$path"
+              test -f /tmp/resp && wc -c /tmp/resp; rm -f /tmp/resp
+            done
+          done
+          exit 0
+  regional:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Independently compare public HTTP from available regional probes
+        run: |
           python - <<'PY'
-          from playwright.sync_api import sync_playwright
-          import base64
-          with sync_playwright() as p:
-              browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
-              page=browser.new_page(viewport={'width':390,'height':844},device_scale_factor=1,is_mobile=True,has_touch=True)
-              response=page.goto('http://rpcnode.ir/operations/',wait_until='domcontentloaded',timeout=20000)
-              page.evaluate("Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,8000))])")
-              print('HTTP',response.status,'URL',page.url,'TITLE',page.title(),'FONTS',page.evaluate("Array.from(document.fonts).map(f=>[f.family,f.status])"),flush=True)
-              page.screenshot(path='screenshots/operations.png',full_page=False)
-              page.screenshot(path='screenshots/operations-full.png',full_page=True)
-              browser.close()
+          import urllib.request,urllib.parse,json,time,concurrent.futures
+          base='https://check-host.net'
+          def get(path):
+              req=urllib.request.Request(base+path,headers={'Accept':'application/json','User-Agent':'Omega-public-site-diagnostic/1.0'})
+              with urllib.request.urlopen(req,timeout=12) as r: return json.load(r)
+          nodes=get('/nodes/hosts')['nodes']
+          selected=[]
+          for country,limit in [('ir',3),('tr',1),('de',1),('us',1)]:
+              selected.extend([n for n,v in nodes.items() if v['location'][0]==country][:limit])
+          print('NODES',[(n,nodes[n]['location'],nodes[n].get('asn')) for n in selected],flush=True)
+          def probe(path):
+              q=urllib.parse.urlencode([('host','http://rpcnode.ir'+path)]+[('node',n) for n in selected])
+              try:
+                  a=get('/check-http?'+q); print('START',path,a,flush=True)
+                  for i in range(8):
+                      time.sleep(3)
+                      results=get('/check-result/'+a['request_id'])
+                      if all(v is not None for v in results.values()): break
+                  print('RESULT',path,json.dumps(results),flush=True)
+              except Exception as e: print('ERROR',path,repr(e),flush=True)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+              list(ex.map(probe,['/','/operations/']))
           PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: live-operations-screenshots
-          path: screenshots/
-          retention-days: 3
