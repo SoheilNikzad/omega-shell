@@ -1,0 +1,381 @@
+{
+  "snapshot": "2026-12-07",
+  "statusLegend": {
+    "s": "confirmed",
+    "p": "partial",
+    "u": "unverified",
+    "n": "planned-disabled"
+  },
+  "columns": [
+    "setup",
+    "tested",
+    "api",
+    "agent"
+  ],
+  "scope": "Public-facing service descriptions; documented snapshot, not live health. No private project records.",
+  "products": [
+    {
+      "id": "core",
+      "name": "Omega Commander",
+      "fa": "دستیار هوشمند؛ هماهنگی ابزارها و اجرای درخواست‌ها",
+      "en": "Intelligent assistant, tool coordination and execution",
+      "ar": "المساعد الذكي وتنسيق الأدوات وتنفيذ الطلبات",
+      "state": "partial",
+      "rows": [
+        {
+          "id": "CMD-CHAT",
+          "en": "Conversational assistant",
+          "fa": "دستیار مکالمه‌ای",
+          "ar": "المساعد الحواري",
+          "descFa": "پرسش و پاسخ و اجرای درخواست‌های خواندنی از رابط مشترک.",
+          "descEn": "Questions and read-only service requests from the shared interface.",
+          "descAr": "الأسئلة وطلبات الخدمات للقراءة من الواجهة المشتركة.",
+          "states": "ssss"
+        },
+        {
+          "id": "CMD-CATALOG",
+          "en": "Service discovery",
+          "fa": "معرفی خدمات",
+          "ar": "التعريف بالخدمات",
+          "descFa": "شناخت خدمات و قابلیت‌های امگا؛ دقت پاسخ طبیعی هنوز نیازمند آزمون است.",
+          "descEn": "Service and capability discovery; natural-language accuracy still needs validation.",
+          "descAr": "التعرف على الخدمات والقدرات؛ دقة الإجابات الحوارية تحتاج إلى تحقق.",
+          "states": "spsp"
+        },
+        {
+          "id": "CMD-01",
+          "en": "Knowledge & Drive",
+          "fa": "دانش و مستندات",
+          "ar": "المعرفة والمستندات",
+          "descFa": "بازیابی دانش پروژه؛ اتصال زنده و محدود به منابع مجاز در برنامه است.",
+          "descEn": "Project knowledge retrieval; live authorized-source integration is planned.",
+          "descAr": "استرجاع معرفة المشروع؛ الربط المباشر بالمصادر المصرح بها مخطط له.",
+          "states": "ppup"
+        },
+        {
+          "id": "CMD-02",
+          "en": "GitHub integration",
+          "fa": "اتصال مخازن",
+          "ar": "ربط المستودعات",
+          "descFa": "خواندن مخازن مجاز و تطبیق نسخه‌ها.",
+          "descEn": "Read authorized repositories and identify versions.",
+          "descAr": "قراءة المستودعات المصرح بها ومطابقة الإصدارات.",
+          "states": "uuuu"
+        },
+        {
+          "id": "CMD-WEB",
+          "en": "Contextual web research",
+          "fa": "جست‌وجوی وب",
+          "ar": "البحث على الويب",
+          "descFa": "جست‌وجوی محدود منابع عمومی و خواندن مستندات؛ وجود در سورس، نه تأیید سراسری عملکرد.",
+          "descEn": "Bounded public search and documentation reading; present in source, end-to-end availability not confirmed.",
+          "descAr": "بحث عام محدود وقراءة الوثائق؛ موجود في الشفرة ولم يؤكد التشغيل الكامل.",
+          "states": "pupp"
+        }
+      ],
+      "link": "/",
+      "symbol": "⌘ Ω",
+      "color": "#CC0000"
+    },
+    {
+      "id": "pi",
+      "name": "Omega Pi",
+      "fa": "زیرساخت بلاکچین، RPC، نود و اکسپلورر",
+      "en": "Blockchain infrastructure, RPC, nodes and explorers",
+      "ar": "البنية التحتية للبلوكشين وعقد RPC والمستكشفات",
+      "state": "partial",
+      "rows": [
+        {
+          "id": "PI-01",
+          "en": "Network status",
+          "fa": "وضعیت شبکه",
+          "ar": "حالة الشبكة",
+          "descFa": "شناسه شبکه و ارتفاع بلاک؛ آزمون مجدد مسیر ایجنت باقی است.",
+          "descEn": "Chain ID and block height; agent-path retest pending.",
+          "descAr": "معرف الشبكة وارتفاع الكتلة؛ اختبار مسار المساعد مجدداً مطلوب.",
+          "states": "spsp"
+        },
+        {
+          "id": "PI-02",
+          "en": "Account & token balance — TRON",
+          "fa": "موجودی حساب و توکن — ترون",
+          "ar": "رصيد الحساب والرمز — ترون",
+          "descFa": "استعلام TRX و USDT؛ تأیید محدود به TRON. سایر شبکه‌ها نیازمند آزمون مستقل‌اند.",
+          "descEn": "TRX and USDT lookup; confirmation limited to TRON. Other networks need independent validation.",
+          "descAr": "استعلام TRX وUSDT؛ التأكيد يقتصر على ترون. الشبكات الأخرى تحتاج اختباراً مستقلاً.",
+          "states": "ssss"
+        },
+        {
+          "id": "PI-03",
+          "en": "Transaction & block lookup",
+          "fa": "جست‌وجوی تراکنش و بلاک",
+          "ar": "استعلام المعاملات والكتل",
+          "descFa": "بازیابی تراکنش، رسید و بلاک؛ مسیر کامل ایجنت تأیید نشده.",
+          "descEn": "Retrieve transactions, receipts and blocks; full agent path unverified.",
+          "descAr": "استرجاع المعاملات والإيصالات والكتل؛ مسار المساعد الكامل غير مؤكد.",
+          "states": "pusu"
+        },
+        {
+          "id": "PI-04",
+          "en": "Signed transaction broadcast",
+          "fa": "انتشار تراکنش امضاشده",
+          "ar": "بث المعاملة الموقعة",
+          "descFa": "ارسال تراکنش امضاشده؛ فعلاً غیرفعال. امضا متعلق به Shell است.",
+          "descEn": "Submit a signed transaction; currently disabled. Signing belongs to Shell.",
+          "descAr": "إرسال المعاملة الموقعة؛ معطل حالياً. التوقيع من اختصاص Shell.",
+          "states": "nnnn"
+        }
+      ],
+      "link": "/pi/",
+      "symbol": "Ω.Π",
+      "color": "#0047B3"
+    },
+    {
+      "id": "psi",
+      "name": "Omega Psi",
+      "fa": "تحلیل زنجیره، جریان وجوه و ریسک",
+      "en": "Chain analytics, fund flows and risk",
+      "ar": "تحليل السلسلة وتدفقات الأموال والمخاطر",
+      "state": "pilot",
+      "rows": [
+        {
+          "id": "PSI-01",
+          "en": "Transaction & fund flow analysis",
+          "fa": "تحلیل تراکنش و جریان وجوه",
+          "ar": "تحليل المعاملات وتدفقات الأموال",
+          "descFa": "تحلیل مسیر جابه‌جایی دارایی‌ها و روابط تراکنش‌ها.",
+          "descEn": "Analyze asset movements and transaction relationships.",
+          "descAr": "تحليل حركة الأصول والعلاقات بين المعاملات.",
+          "states": "uuuu"
+        },
+        {
+          "id": "PSI-02",
+          "en": "Address risk analysis",
+          "fa": "تحلیل ریسک آدرس",
+          "ar": "تحليل مخاطر العنوان",
+          "descFa": "ارزیابی ریسک با شواهد و محدوده پوشش مشخص.",
+          "descEn": "Risk assessment with evidence and documented coverage.",
+          "descAr": "تقييم المخاطر بالأدلة ونطاق التغطية الموثق.",
+          "states": "uuuu"
+        }
+      ],
+      "link": "/psi/",
+      "symbol": "Ω.Ψ",
+      "color": "#F2B705"
+    },
+    {
+      "id": "phi",
+      "name": "Omega Phi",
+      "fa": "حسابداری، مالی و خدمات بانکی",
+      "en": "Accounting, finance and banking services",
+      "ar": "المحاسبة والمالية والخدمات المصرفية",
+      "state": "interface",
+      "rows": [
+        {
+          "id": "PHI-01",
+          "en": "Accounting & reporting",
+          "fa": "حسابداری و گزارش مالی",
+          "ar": "المحاسبة والتقارير المالية",
+          "descFa": "رابط موجود است؛ عملیات حسابداری و اتصال داده هنوز تأیید نشده.",
+          "descEn": "Interface exists; accounting operations and data integration unverified.",
+          "descAr": "الواجهة موجودة؛ عمليات المحاسبة وربط البيانات غير مؤكدة.",
+          "states": "puuu"
+        },
+        {
+          "id": "PHI-02",
+          "en": "MetaBank integration",
+          "fa": "اتصال MetaBank",
+          "ar": "ربط MetaBank",
+          "descFa": "خدمات بانکی و دسترسی مجاز به داده مالی؛ API محصول هنوز تأیید نشده.",
+          "descEn": "Banking and authorized financial data access; product API unverified.",
+          "descAr": "الخدمات المصرفية والوصول المصرح إلى البيانات المالية؛ الواجهة البرمجية غير مؤكدة.",
+          "states": "uuuu"
+        }
+      ],
+      "link": "/phi/",
+      "symbol": "Ω.Φ",
+      "color": "#008A00"
+    },
+    {
+      "id": "tau",
+      "name": "Omega Tau",
+      "fa": "توکن‌سازی، دارایی دیجیتال و WeSee",
+      "en": "Tokenization, digital assets and WeSee",
+      "ar": "الترميز والأصول الرقمية وWeSee",
+      "state": "interface",
+      "rows": [
+        {
+          "id": "TAU-01",
+          "en": "Tokenomist API",
+          "fa": "خدمات Tokenomist",
+          "ar": "خدمات Tokenomist",
+          "descFa": "عملیات مرتبط با توکن؛ API محصول مستقل از RPC شبکه است.",
+          "descEn": "Token operations; the product API is separate from network RPC.",
+          "descAr": "عمليات الرموز؛ واجهة المنتج مستقلة عن RPC الشبكة.",
+          "states": "uuuu"
+        },
+        {
+          "id": "TAU-02",
+          "en": "WeSee",
+          "fa": "خدمات WeSee",
+          "ar": "خدمات WeSee",
+          "descFa": "رابط مستقر است؛ API محصول و عملیات تسویه نیازمند تأیید.",
+          "descEn": "Interface deployed; product API and settlement need validation.",
+          "descAr": "الواجهة منشورة؛ واجهة المنتج والتسوية تحتاجان تحققاً.",
+          "states": "puuu"
+        }
+      ],
+      "link": "/tau/",
+      "symbol": "Ω.Τ",
+      "color": "#0F172A"
+    },
+    {
+      "id": "theta",
+      "name": "Omega Shell",
+      "fa": "رابط مشترک، هویت، کیف پول و امضا؛ Powered by CID Wallet",
+      "en": "Shared interface, identity, wallet and signing; Powered by CID Wallet",
+      "ar": "الواجهة المشتركة والهوية والمحفظة والتوقيع؛ Powered by CID Wallet",
+      "state": "partial",
+      "rows": [
+        {
+          "id": "THETA-01",
+          "en": "Identity & authentication",
+          "fa": "هویت و احراز هویت",
+          "ar": "الهوية والمصادقة",
+          "descFa": "احراز هویت با CID Wallet؛ اتصال کامل هنوز تأیید نشده.",
+          "descEn": "Identity authentication with CID Wallet; full integration unverified.",
+          "descAr": "المصادقة باستخدام CID Wallet؛ التكامل الكامل غير مؤكد.",
+          "states": "uuuu"
+        },
+        {
+          "id": "THETA-02",
+          "en": "Wallet signing",
+          "fa": "امضای کیف پول",
+          "ar": "توقيع المحفظة",
+          "descFa": "درخواست امضا و تأیید انسانی بدون افشای کلید خصوصی.",
+          "descEn": "Signing requests and human approval without private-key disclosure.",
+          "descAr": "طلبات التوقيع والموافقة البشرية دون كشف المفتاح الخاص.",
+          "states": "uuuu"
+        }
+      ],
+      "link": "/",
+      "symbol": "Ω.Θ",
+      "color": "#F7931A"
+    },
+    {
+      "id": "xi",
+      "name": "Omega Xi",
+      "fa": "دریافت و پردازش محتوا، IPFS و گواهی بلاکچینی",
+      "en": "Content acquisition and processing, IPFS and blockchain certification",
+      "ar": "جلب المحتوى ومعالجته وIPFS والتوثيق على البلوكشين",
+      "state": "beta",
+      "rows": [
+        {
+          "id": "XI-01",
+          "en": "SHA-256 & CID",
+          "fa": "هش و شناسه محتوا",
+          "ar": "التجزئة ومعرف المحتوى",
+          "descFa": "محاسبه SHA-256 و CID بدون ذخیره محتوا.",
+          "descEn": "Calculate SHA-256 and CID without storing content.",
+          "descAr": "حساب SHA-256 وCID دون تخزين المحتوى.",
+          "states": "ssss"
+        },
+        {
+          "id": "XI-02",
+          "en": "IPFS storage & retrieval",
+          "fa": "ذخیره و بازیابی IPFS",
+          "ar": "تخزين واسترجاع IPFS",
+          "descFa": "ذخیره و بازیابی محتوا؛ API موجود، آزمون کامل ایجنت باقی است.",
+          "descEn": "Store and retrieve content; API exists, full agent test pending.",
+          "descAr": "تخزين المحتوى واسترجاعه؛ الواجهة موجودة واختبار المساعد الكامل معلق.",
+          "states": "pusu"
+        },
+        {
+          "id": "XI-03",
+          "en": "Transcription",
+          "fa": "تبدیل صوت به متن",
+          "ar": "تحويل الصوت إلى نص",
+          "descFa": "سرویس موجود است؛ بررسی سلامت موفق، تبدیل نمونه از ایجنت تأیید نشده.",
+          "descEn": "Service exists; health check passed, agent transcription unverified.",
+          "descAr": "الخدمة موجودة؛ فحص الصحة ناجح والتحويل من المساعد غير مؤكد.",
+          "states": "spsu"
+        },
+        {
+          "id": "XI-04",
+          "en": "Media fetch",
+          "fa": "دریافت رسانه",
+          "ar": "جلب الوسائط",
+          "descFa": "دریافت محتوای رسانه‌ای مجاز از منابع مشخص.",
+          "descEn": "Retrieve authorized media from defined sources.",
+          "descAr": "جلب الوسائط المصرح بها من مصادر محددة.",
+          "states": "uuuu"
+        },
+        {
+          "id": "XI-05",
+          "en": "AI chat fetch",
+          "fa": "دریافت گفتگوی هوش مصنوعی",
+          "ar": "جلب محادثات الذكاء الاصطناعي",
+          "descFa": "استخراج گفتگوهای اشتراک‌گذاری‌شده مجاز با حفظ ترتیب.",
+          "descEn": "Extract authorized shared conversations in order.",
+          "descAr": "استخراج المحادثات المشتركة المصرح بها بالترتيب.",
+          "states": "uuuu"
+        },
+        {
+          "id": "XI-06",
+          "en": "Flatten",
+          "fa": "یکپارچه‌سازی محتوا",
+          "ar": "توحيد المحتوى",
+          "descFa": "تبدیل محتوای چندرسانه‌ای به نمایش قابل پردازش با حفظ منبع.",
+          "descEn": "Normalize multimedia into processable content with provenance.",
+          "descAr": "تحويل الوسائط إلى محتوى قابل للمعالجة مع حفظ المصدر.",
+          "states": "uuuu"
+        },
+        {
+          "id": "XI-07",
+          "en": "Certification & verification",
+          "fa": "گواهی و اعتبارسنجی",
+          "ar": "التوثيق والتحقق",
+          "descFa": "هش، ادعا، امضا و اعتبارسنجی مستقل با همکاری Shell و Pi.",
+          "descEn": "Hash, claim, signature and independent verification with Shell and Pi.",
+          "descAr": "التجزئة والادعاء والتوقيع والتحقق المستقل بالتعاون مع Shell وPi.",
+          "states": "uuuu"
+        }
+      ],
+      "symbol": "Ω.Ξ",
+      "color": "#006D77"
+    },
+    {
+      "id": "delta",
+      "name": "Omega Delta",
+      "fa": "میزبانی، شبکه و زیرساخت",
+      "en": "Hosting, networking and infrastructure",
+      "ar": "الاستضافة والشبكات والبنية التحتية",
+      "state": "infra",
+      "rows": [
+        {
+          "id": "DELTA-01",
+          "en": "Resource & service monitoring",
+          "fa": "پایش منابع و سرویس‌ها",
+          "ar": "مراقبة الموارد والخدمات",
+          "descFa": "پایش خواندنی سلامت سرویس و منابع؛ اتصال ابزار ایجنت تأیید نشده.",
+          "descEn": "Read-only resource and service health monitoring; agent tool unverified.",
+          "descAr": "مراقبة صحة الخدمات والموارد للقراءة فقط؛ أداة المساعد غير مؤكدة.",
+          "states": "uuuu"
+        }
+      ],
+      "symbol": "Ω.Δ",
+      "color": "#7A0E56"
+    },
+    {
+      "id": "iota",
+      "name": "Omega Iota",
+      "fa": "رزرو؛ مأموریت هنوز تعیین نشده",
+      "en": "Reserved; purpose not yet defined",
+      "ar": "محجوز؛ لم يحدد الغرض بعد",
+      "state": "reserved",
+      "rows": [],
+      "symbol": "Ω.Ι",
+      "color": "#5B3FD9"
+    }
+  ]
+}
