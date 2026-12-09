@@ -231,10 +231,10 @@
     },
     {
       "id": "theta",
-      "name": "Omega Shell",
-      "fa": "رابط مشترک، هویت، کیف پول و امضا؛ Powered by CID Wallet",
-      "en": "Shared interface, identity, wallet and signing; Powered by CID Wallet",
-      "ar": "الواجهة المشتركة والهوية والمحفظة والتوقيع؛ Powered by CID Wallet",
+      "name": "Omega Theta",
+      "fa": "کیف پول امگا تتا؛ هویت، احراز هویت و امضا؛ Powered by CID Wallet",
+      "en": "Omega Theta wallet; identity, authentication and signing; Powered by CID Wallet",
+      "ar": "محفظة أوميغا ثيتا؛ الهوية والمصادقة والتوقيع؛ Powered by CID Wallet",
       "state": "partial",
       "rows": [
         {
@@ -258,7 +258,7 @@
           "states": "uuuu"
         }
       ],
-      "link": "/",
+      "link": "/theta/",
       "symbol": "Ω.Θ",
       "color": "#F7931A"
     },
