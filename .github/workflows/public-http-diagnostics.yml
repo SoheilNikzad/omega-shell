@@ -1,45 +1,74 @@
-name: Check bilingual sidebar alignment
+name: Verify Omega two-level navigation
 on:
   push:
     branches: [omega-http-diagnostics]
 permissions:
   contents: read
 jobs:
-  test:
+  menu:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 07d35efa043a6a3fffc31e65e4751c48b6fd239e
+          ref: 416621a5a235f609cf817608fbef81d92e3b2391
           persist-credentials: false
       - run: |
           python -m pip install --quiet playwright
           python -m playwright install chromium
           python -m http.server 8000 >/tmp/http.log 2>&1 &
-          mkdir -p /tmp/sidebar-review
+          mkdir -p /tmp/omega-menu
           python - <<'PY'
           from playwright.sync_api import sync_playwright
           with sync_playwright() as p:
-              b=p.chromium.launch(headless=True,args=['--no-sandbox'])
-              page=b.new_page(viewport={'width':375,'height':676},device_scale_factor=2,is_mobile=True,has_touch=True)
-              page.goto('http://127.0.0.1:8000/',wait_until='load',timeout=25000)
+              browser=p.chromium.launch(headless=True,args=['--no-sandbox'])
+              page=browser.new_page(viewport={'width':375,'height':676},device_scale_factor=2,is_mobile=True,has_touch=True)
+              errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto('http://127.0.0.1:8000/',wait_until='load',timeout=30000)
+              page.evaluate("document.fonts.ready")
               for lang in ['fa','en','ar']:
                   page.locator('.language-control select').select_option(lang)
                   page.locator('.hamburger').click()
-                  page.evaluate("document.fonts.ready")
-                  data=page.evaluate("""()=>{let drawer=document.querySelector('.drawer'),d=drawer.getBoundingClientRect(),rtl=document.dir==='rtl';return {lang:document.documentElement.lang,edge:innerWidth-d.right,width:d.width,height:drawer.clientHeight,scroll:drawer.scrollHeight,items:[...drawer.querySelectorAll('.service-menu nav a')].map(e=>{let r=e.getBoundingClientRect(),i=e.querySelector('img').getBoundingClientRect(),l=e.querySelector('.drawer-service-label').getBoundingClientRect(),n=e.querySelector('.drawer-service-name').getBoundingClientRect(),g=e.querySelector('bdi').getBoundingClientRect();return {name:e.querySelector('.drawer-service-name').textContent,aligned:Math.abs((rtl?n.right:n.left)-(rtl?g.right:g.left))<1,within:r.left<=Math.min(i.left,l.left)&&r.right>=Math.max(i.right,l.right)&&g.bottom<=r.bottom+1,near:Math.abs(rtl?i.left-l.right:l.left-i.right)<8,overflow:e.querySelector('.drawer-service-name').scrollWidth>e.querySelector('.drawer-service-name').clientWidth+1}})}}""")
-                  print('SIDEBAR',data,flush=True)
-                  assert abs(data['edge'])<1 and data['height']==data['scroll'] and len(data['items'])==9
-                  assert all(i['aligned'] and i['within'] and i['near'] and not i['overflow'] for i in data['items'])
-                  page.screenshot(path='/tmp/sidebar-review/sidebar-'+lang+'.png')
+                  assert page.locator('[data-drawer-view="main"]').is_visible()
+                  assert page.locator('.service-menu nav a').count()==9
+                  assert page.locator('.drawer').evaluate('(e)=>Math.abs(e.getBoundingClientRect().right-innerWidth)<1')
+                  page.screenshot(path='/tmp/omega-menu/main-'+lang+'.png')
+                  page.locator('[data-drawer-go="account"]').click()
+                  assert page.locator('[data-drawer-view="account"]').is_visible()
+                  assert page.locator('.google-entry').is_disabled()
+                  assert page.locator('.drawer-profile').is_visible()
+                  page.screenshot(path='/tmp/omega-menu/account-'+lang+'.png')
+                  page.locator('[data-drawer-view="account"] details').first.locator('summary').click()
+                  assert page.locator('[data-drawer-view="account"] details').first.get_attribute('open') is not None
+                  page.locator('.drawer-back').click()
+                  page.locator('[data-drawer-go="settings"]').click()
+                  assert page.locator('[data-drawer-view="settings"]').is_visible()
+                  assert page.locator('.drawer-language select').input_value()==lang
+                  page.screenshot(path='/tmp/omega-menu/settings-'+lang+'.png')
+                  page.locator('.drawer-back').click()
+                  page.locator('[data-drawer-go="history"]').click()
+                  assert page.locator('[data-drawer-view="history"]').is_visible()
+                  page.locator('.drawer-back').click()
                   page.locator('.drawer .close').click()
                   page.wait_for_timeout(350)
-              b.close()
+                  assert page.locator('.drawer').is_hidden()
+                  print('PASS',lang,flush=True)
+              page.locator('.language-control select').select_option('fa')
+              page.locator('.signin').click()
+              assert page.locator('[data-drawer-view="account"]').is_visible()
+              page.locator('.drawer-back').click()
+              page.locator('[data-drawer-go="history"]').click()
+              page.locator('[data-drawer-chat="current"]').click()
+              page.wait_for_timeout(350)
+              assert page.locator('omega-agent-chat').evaluate("e=>!e.shadowRoot.querySelector('.panel').hidden")
+              print('PASS HEADER LOGIN AND CURRENT CHAT',flush=True)
+              assert not errors,errors
+              browser.close()
           PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bilingual-sidebar
-          path: /tmp/sidebar-review/
+          name: omega-menu
+          path: /tmp/omega-menu/
           retention-days: 7
