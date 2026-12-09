@@ -1,53 +1,38 @@
-name: Compare root and Operations across network locations
+name: Test root and Operations from independent regional networks
 on:
   push:
     branches: [omega-http-diagnostics]
 permissions:
   contents: read
 jobs:
-  edge:
+  probe:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Compare complete responses from all four GitHub Pages IPv4 edges
-        shell: bash
-        run: |
-          set +e
-          for ip in 185.199.108.153 185.199.109.153 185.199.110.153 185.199.111.153; do
-            for path in / /operations/ /operations/index.html /operations/fonts/vazirmatn.woff2 /operations/fonts/comfortaa.ttf; do
-              echo "EDGE $ip $path"
-              curl --http1.1 --compressed --resolve rpcnode.ir:80:$ip -sS --connect-timeout 4 --max-time 8 -o /tmp/resp -w 'status=%{http_code} bytes=%{size_download} ttfb=%{time_starttransfer} total=%{time_total}\n' "http://rpcnode.ir$path"
-              test -f /tmp/resp && wc -c /tmp/resp; rm -f /tmp/resp
-            done
-          done
-          exit 0
-  regional:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - name: Independently compare public HTTP from available regional probes
+      - name: Globalping regional HTTP comparison
         run: |
           python - <<'PY'
-          import urllib.request,urllib.parse,json,time,concurrent.futures
-          base='https://check-host.net'
-          def get(path):
-              req=urllib.request.Request(base+path,headers={'Accept':'application/json','User-Agent':'Omega-public-site-diagnostic/1.0'})
-              with urllib.request.urlopen(req,timeout=12) as r: return json.load(r)
-          nodes=get('/nodes/hosts')['nodes']
-          selected=[]
-          for country,limit in [('ir',3),('tr',1),('de',1),('us',1)]:
-              selected.extend([n for n,v in nodes.items() if v['location'][0]==country][:limit])
-          print('NODES',[(n,nodes[n]['location'],nodes[n].get('asn')) for n in selected],flush=True)
-          def probe(path):
-              q=urllib.parse.urlencode([('host','http://rpcnode.ir'+path)]+[('node',n) for n in selected])
-              try:
-                  a=get('/check-http?'+q); print('START',path,a,flush=True)
-                  for i in range(8):
-                      time.sleep(3)
-                      results=get('/check-result/'+a['request_id'])
-                      if all(v is not None for v in results.values()): break
-                  print('RESULT',path,json.dumps(results),flush=True)
-              except Exception as e: print('ERROR',path,repr(e),flush=True)
-          with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
-              list(ex.map(probe,['/','/operations/']))
+          import urllib.request,urllib.error,json,time,concurrent.futures
+          base='https://api.globalping.io/v1'
+          def req(path,payload=None):
+              r=urllib.request.Request(base+path,data=json.dumps(payload).encode() if payload else None,headers={'Content-Type':'application/json','User-Agent':'Omega-public-site-diagnostic/1.0'})
+              with urllib.request.urlopen(r,timeout=12) as f:return json.load(f)
+          def probe(country):
+              first=None
+              for path in ['/','/operations/']:
+                  try:
+                      loc=[{'country':country,'limit':2}] if not first else first
+                      data={'target':'rpcnode.ir','type':'http','locations':loc,'measurementOptions':{'protocol':'HTTP','request':{'path':path,'method':'GET'}}}
+                      a=req('/measurements',data)
+                      print('START',country,path,a,flush=True)
+                      for i in range(10):
+                          time.sleep(2)
+                          r=req('/measurements/'+a['id'])
+                          if r['status']!='in-progress':break
+                      for x in r['results']:
+                          p=x['probe'];v=x['result']
+                          print('RESULT',country,path,json.dumps({'country':p.get('country'),'city':p.get('city'),'asn':p.get('asn'),'network':p.get('network'),'status':v.get('status'),'code':v.get('statusCode'),'ip':v.get('resolvedAddress'),'timings':v.get('timings'),'raw':v.get('rawOutput','')[:1200]}),flush=True)
+                  except urllib.error.HTTPError as e: print('APIERROR',country,path,e.code,e.read().decode()[:800],flush=True)
+                  except Exception as e: print('ERROR',country,path,repr(e),flush=True)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:list(ex.map(probe,['IR','TR','DE']))
           PY
