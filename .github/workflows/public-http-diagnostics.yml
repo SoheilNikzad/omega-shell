@@ -1,0 +1,27 @@
+name: Public website connectivity diagnostic
+on:
+  push:
+    branches: [omega-http-diagnostics]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: DNS and public HTTPS
+        shell: bash
+        run: |
+          for domain in rpcnode.ir www.rpcnode.ir soheilnikzad.github.io; do
+            echo "DNS: $domain"
+            for type in A AAAA CNAME; do dig +time=3 +tries=1 +short "$domain" "$type"; done
+          done
+          for url in https://rpcnode.ir/ https://rpcnode.ir/operations/ https://soheilnikzad.github.io/omega-shell/operations/; do
+            echo "HTTP: $url"
+            curl -4 -sS -L --connect-timeout 8 --max-time 15 -D /tmp/headers -o /tmp/page -w 'http=%{http_code} remote=%{remote_ip} bytes=%{size_download} tls=%{ssl_verify_result}\n' "$url" || true
+            head -20 /tmp/headers || true
+            if test -f /tmp/page; then sha256sum /tmp/page; grep -o '<title>[^<]*' /tmp/page | head -1; fi
+            rm -f /tmp/page /tmp/headers
+          done
+          echo "GitHub Pages direct IPv4 with custom hostname"
+          curl -sS --resolve rpcnode.ir:443:185.199.108.153 --connect-timeout 8 --max-time 15 -o /dev/null -w 'http=%{http_code} remote=%{remote_ip} tls=%{ssl_verify_result}\n' https://rpcnode.ir/operations/ || true
